@@ -42,6 +42,10 @@ I `creatures.blend` finns en separat scen för varje figur. Redigera geometri oc
 
 Granska exportens geometri och material direkt med `./build/blomsterskogen --glb assets/blomsterskogen/vallmo.glb`. För att använda en ny export i spelet, ersätt motsvarande GLB och bygg spelet igen. Modellerna följer med i binären och Mac-appen.
 
+## Testa ändringar
+
+Kör `dunder test` i roten och i vart och ett av de två spelpaketen. På Mikparchy använder rotsviten `dunder test --timeout-ms 240000` för tester som spelar upp flera hundra bildrutor. Med `dunder run tools/build-time.ddr` mäts själva bygget separat.
+
 ## Projektet
 
 Spelsimuleringen och agentens verktyg finns i `packages/blomsterskogen-play` och `packages/blomsterskogen-mcp`. Fönster, Studio, fysik och renderare hämtas från Storm. Uppdatera Git-revisionerna och låsfilerna tillsammans när spelet ska ta in en ny motorversion. [Spelets tidigare historik i Storm](https://github.com/Mik-pe/storm/tree/f1928299068c0a556ea8fcd8e904e61a83355448)
