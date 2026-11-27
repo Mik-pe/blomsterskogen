@@ -1,0 +1,10 @@
+import studio.args as args
+
+pub fn flags() -> []args.Flag {
+    mut list := args.flags()
+    list.push(args.Flag { name: "--mood", args: "NAME", text: "Blomsterskogen sky mood: cherry, golden or twilight" })
+    list.push(args.Flag { name: "--cam", args: "MODE", text: "Blomsterskogen camera preset: close, normal or explore" })
+    list.push(args.Flag { name: "--compass", args: "", text: "start Blomsterskogen with the Vägvisare compass on" })
+    list.push(args.Flag { name: "--options", args: "", text: "start Blomsterskogen with the Alternativ card open" })
+    list
+}

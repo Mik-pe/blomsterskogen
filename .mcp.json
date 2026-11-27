@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "blomsterskogen": {
+      "command": "./build/blomsterskogen",
+      "args": ["--mcp"]
+    }
+  }
+}

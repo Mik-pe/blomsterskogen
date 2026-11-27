@@ -1,0 +1,77 @@
+capability stdio, filesystem
+import std.json as json
+import image
+import play
+import .tools
+import engine_mcp.protocol as protocol
+
+struct Level {
+    session: play.Session,
+    render: fn(&play.Session, string) -> Result<(), string>,
+}
+pub struct Server { rpc: protocol.Protocol, level: Level }
+
+pub fn new(render: fn(&play.Session, string) -> Result<(), string>) -> Server {
+    return Server { rpc: protocol.new("blomsterskogen", tools.catalog()), level: Level { session: play.start(&play.empty("Untitled")), render: render } }
+}
+fn restart(server: &mut Level) {
+    fresh := play.start(&server.session.scene)
+    server.session = fresh
+}
+
+fn invoke(server: &mut Level, name: string, d: &json.Doc, args: i32) -> Result<string, string> {
+    if name == "storm_new" {
+        mut scene := if d.get_str(args, "template").unwrap_or("empty") == "demo" { play.demo() } else { play.empty("Untitled") }
+        if d.field(args, "name") >= 0 {
+            name_arg := d.get_str(args, "name").unwrap_or_default()
+            play.validate_name(name_arg)?
+            scene.name = name_arg
+        }
+        server.session = play.start(&scene)
+    } else if name == "storm_set_scene" {
+        scene := play.decode(d.raw_json(d.field(args, "scene")))?
+        server.session = play.start(&scene)
+    } else if name == "storm_load" {
+        scene := play.load(d.get_str(args, "path").unwrap_or_default())?
+        server.session = play.start(&scene)
+    } else if name == "storm_save" {
+        path := d.get_str(args, "path").unwrap_or_default()
+        play.save(&server.session.scene, path)?
+        return .Ok("{\"path\":" + json.quote(path) + "}")
+    } else if name == "storm_inspect" {
+        if d.get_str(args, "view").unwrap_or("state") == "scene" { return .Ok(play.encode(&server.session.scene)) }
+    } else if name == "storm_upsert" {
+        entity := d.field(args, "entity")
+        play.upsert(&mut server.session.scene, d.raw_json(entity))?
+        restart(&mut server)
+        return .Ok("{\"name\":" + json.quote(d.get_str(entity, "name").unwrap_or_default()) + ",\"tick\":0}")
+    } else if name == "storm_remove" {
+        target := d.get_str(args, "name").unwrap_or_default()
+        play.remove(&mut server.session.scene, target)?
+        restart(&mut server)
+        return .Ok("{\"removed\":" + json.quote(target) + ",\"tick\":0}")
+    } else if name == "storm_step" {
+        ticks := i32(d.get_i64(args, "ticks").unwrap_or(1))
+        mut input := play.Input {
+            x: f32(d.get_f64(args, "x").unwrap_or_default()), z: f32(d.get_f64(args, "z").unwrap_or_default()),
+            jump: d.get_bool(args, "jump").unwrap_or(false)
+        }
+        for _ in 0..ticks {
+            play.step(&mut server.session, input)
+            input.jump = false
+        }
+    } else if name == "storm_reset" {
+        restart(&mut server)
+    }
+    .Ok(play.state_json(&server.session))
+}
+
+fn preview(level: &Level) -> Result<string, string> { image.preview(&level.session, level.render) }
+
+pub fn handle(server: &mut Server, line: string) -> string {
+    protocol.handle(&mut server.rpc, &mut server.level, line, invoke, preview)
+}
+
+pub fn serve(render: fn(&play.Session, string) -> Result<(), string>) -> i32 {
+    protocol.serve(new(render), handle)
+}

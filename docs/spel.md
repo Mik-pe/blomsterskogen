@@ -1,10 +1,10 @@
 # Bygg och provspela en bana
 
-Bygg med `dunder build -o build/storm` från reporoten. MCP-klienten startar binären med `--mcp` och håller anslutningen öppen under arbetet. [Projektkonfiguration](../.mcp.json)
+Bygg med `dunder build -o build/blomsterskogen` från reporoten. MCP-klienten startar binären med `--mcp` och håller anslutningen öppen under arbetet. [Projektkonfiguration](../.mcp.json)
 
-Om klientens arbetskatalog ligger utanför Storm, ange den absoluta sökvägen till binären i klientens serverkonfiguration. Relativa scenfiler läses och skrivs i serverns arbetskatalog. Varje anslutning har en egen spelvärld i minnet. [MCP:s stdio-transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+Om klientens arbetskatalog ligger utanför spelrepot, ange den absoluta sökvägen till binären i klientens serverkonfiguration. Relativa scenfiler läses och skrivs i serverns arbetskatalog. Varje anslutning har en egen spelvärld i minnet. [MCP:s stdio-transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 
-För att följa agentens bygge i ett öppet fönster, spara en första bana och kör `./build/storm --scene bana.storm.json --watch`. Storm läser ändringar inom en halv sekund. Ett lyckat byte startar den redigerade nivån vid tick noll. Om en ofullständig fil dyker upp visar fönstret ett fel och låter den tidigare nivån fortsätta.
+För att följa agentens bygge i ett öppet fönster, spara en första bana och kör `./build/blomsterskogen --scene bana.storm.json --watch`. Spelet läser ändringar inom en halv sekund. Ett lyckat byte startar den redigerade nivån vid tick noll. Om en ofullständig fil dyker upp visar fönstret ett fel och låter den tidigare nivån fortsätta.
 
 ## Utforska Blomsterskogen
 
@@ -27,7 +27,7 @@ I spelfönstret kan du spela både med tangentbord och mus:
 
 ## Plocka hela buketten med verktygen
 
-Tabellen följer spelets test för alla tio blommor och visar en rutt som besöker varje markzon, korsar Bäckbron och tar båda de låga molnblommorna. [Speltesterna](../packages/storm-play/tests/suite.ddr)
+Tabellen följer spelets test för alla tio blommor och visar en rutt som besöker varje markzon, korsar Bäckbron och tar båda de låga molnblommorna. [Speltesterna](../packages/blomsterskogen-play/tests/suite.ddr)
 
 | Mål | Verktyg och argument | Efter anropet |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Tabellen följer spelets test för alla tio blommor och visar en rutt som besök
 
 ![Vallmo bär den färdiga buketten i agentens spelbild](buketten.png)
 
-Starta den sparade banan med `./build/storm --scene bana.storm.json`. En ny agent kan öppna den med `storm_load`. `storm_reset` återställer spelaren och alla kroppar till banans startläge och sätter tillbaka blommorna och fjärilarna. `flowers` och `total_flowers` visar bukettens framsteg. `butterflies` och `total_butterflies` visar bonusen. På varje blomma och bonusfjäril visar `entities[].collected` om Vallmo har plockat den. `storm_inspect` ger position, hastighet, markkontakt och antal kontaktpar. Med `{"view":"scene"}` får agenten den redigerbara banan.
+Starta den sparade banan med `./build/blomsterskogen --scene bana.storm.json`. En ny agent kan öppna den med `storm_load`. `storm_reset` återställer spelaren och alla kroppar till banans startläge och sätter tillbaka blommorna och fjärilarna. `flowers` och `total_flowers` visar bukettens framsteg. `butterflies` och `total_butterflies` visar bonusen. På varje blomma och bonusfjäril visar `entities[].collected` om Vallmo har plockat den. `storm_inspect` ger position, hastighet, markkontakt och antal kontaktpar. Med `{"view":"scene"}` får agenten den redigerbara banan.
 
 ## Två luftvägar till Kronbalkongen och Stjärngläntan
 
@@ -80,7 +80,7 @@ Vid tick 398 står Vallmo på Kronbalkongen med tre fjärilar helt utan studsmol
 | Smultronstudsen (rosa studsmoln) | `{"x":-1,"z":-0.68,"jump":true,"ticks":40}` | 33 |
 | Kronbalkongen och Kronvinge (i studsen) | `{"x":-1,"z":-0.52,"ticks":49}` | 42 |
 
-Från marken norr om startgläntan finns också mittgenvägen **Bäckmolnet → Molnbron**, där Vallmo kan svänga både västerut till **Sidenmolnet** och österut till **Smultronstudsen**. Testerna kör båda huvudrutterna med både enskilda fysiktick och varierande bildrutelängder och verifierar att alla fem fjärilar samlas med identiskt sluttillstånd. [Körbara rutter och kontroller](../packages/storm-play/tests/suite.ddr)
+Från marken norr om startgläntan finns också mittgenvägen **Bäckmolnet → Molnbron**, där Vallmo kan svänga både västerut till **Sidenmolnet** och österut till **Smultronstudsen**. Testerna kör båda huvudrutterna med både enskilda fysiktick och varierande bildrutelängder och verifierar att alla fem fjärilar samlas med identiskt sluttillstånd. [Körbara rutter och kontroller](../packages/blomsterskogen-play/tests/suite.ddr)
 
 ## Skapa en egen bana
 

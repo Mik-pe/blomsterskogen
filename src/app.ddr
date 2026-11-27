@@ -1,0 +1,247 @@
+import core
+import gfx
+import input
+import play
+import scene
+import studio
+import studio.args as args
+import studio.controls as controls
+import studio.watch as watch
+import text
+import ui
+import ui.widgets as widgets
+import .play_view
+import .cozy_control
+import .canopy
+import .play_ui
+
+pub fn apply_blossom_mood(sky: &mut gfx.Sky, mood: cozy_control.SkyMood, won: bool) -> core.Vec3 {
+    match mood {
+        .CherryDay => {
+            s := core.normalize(core.vec3(-0.72, 0.88, 0.58))
+            if won {
+                sky.horizon = [1.0, 0.72, 0.68, 0.12]
+                sky.zenith = [0.70, 0.62, 0.85, 1.0]
+                sky.sun_color = [1.0, 0.88, 0.70, 1.0]
+                sky.sun = [s.x, s.y, s.z, 2.45]
+                sky.diffuse_fill = 0.45
+            } else {
+                sky.horizon = [0.99, 0.78, 0.82, 0.16]
+                sky.zenith = [0.63, 0.65, 0.86, 1.0]
+                sky.sun_color = [1.0, 0.91, 0.76, 1.0]
+                sky.sun = [s.x, s.y, s.z, 2.15]
+                sky.diffuse_fill = 0.40
+            }
+            s
+        },
+        .GoldenHour => {
+            s := core.normalize(core.vec3(-0.88, 0.48, 0.46))
+            sky.horizon = [1.0, 0.69, 0.54, 0.14]
+            sky.zenith = [0.58, 0.52, 0.78, 1.0]
+            sky.sun_color = [1.0, 0.78, 0.50, 1.0]
+            sky.sun = [s.x, s.y, s.z, if won { f32(2.75) } else { f32(2.50) }]
+            sky.diffuse_fill = 0.46
+            s
+        },
+        .Twilight => {
+            s := core.normalize(core.vec3(-0.62, 0.58, 0.72))
+            sky.horizon = [0.80, 0.52, 0.74, 0.18]
+            sky.zenith = [0.24, 0.22, 0.46, 1.0]
+            sky.sun_color = [0.96, 0.76, 0.90, 1.0]
+            sky.sun = [s.x, s.y, s.z, if won { f32(1.65) } else { f32(1.45) }]
+            sky.diffuse_fill = 0.52
+            s
+        },
+    }
+}
+
+fn hud_mood(mood: cozy_control.SkyMood) -> play_ui.MoodChoice {
+    match mood {
+        .CherryDay => .CherryDay,
+        .GoldenHour => .GoldenHour,
+        .Twilight => .Twilight,
+    }
+}
+
+fn hud_cam_mode(mode: cozy_control.CameraMode) -> play_ui.CamChoice {
+    match mode {
+        .Close => .Close,
+        .Normal => .Normal,
+        .Explore => .Explore,
+    }
+}
+
+pub struct Game {
+    session: play.Session, view: play_view.View, watcher: watch.Watch,
+    cozy: cozy_control.CozyControl, cozy_action: play_ui.CozyAction, cozy_hud: widgets.State,
+}
+
+pub fn project(move session: play.Session, move watcher: watch.Watch, argv: &[]string) -> Result<Game, string> {
+    view := play_view.build(&session)?
+    mut cozy := cozy_control.new()
+    cozy_control.reset(&mut cozy, &session)
+    mood_arg := args.value(argv, "--mood")
+    if mood_arg == "golden" { cozy.mood = .GoldenHour }
+    else if mood_arg == "twilight" { cozy.mood = .Twilight }
+    cam_arg := args.value(argv, "--cam")
+    if cam_arg == "close" {
+        cozy.camera_mode = .Close
+        cozy.cam_preset_t = 0.0
+    } else if cam_arg == "explore" {
+        cozy.camera_mode = .Explore
+        cozy.cam_preset_t = 2.0
+    }
+    if args.flag(argv, "--compass") { cozy.compass_on = true }
+    if args.flag(argv, "--options") { cozy.options_open = true }
+    .Ok(Game { session: move session, view: move view, watcher: move watcher, cozy: move cozy, cozy_action: .None, cozy_hud: widgets.State::new() })
+}
+
+pub fn load(argv: &[]string) -> Result<Game, string> {
+    path := args.value(argv, "--scene")
+    if args.flag(argv, "--scene") && path.len == 0 { return .Err("--scene requires a scene file") }
+    if args.flag(argv, "--capture") && args.value(argv, "--capture").len == 0 { return .Err("--capture requires an output file") }
+    watching := args.flag(argv, "--watch")
+    if watching && path.len == 0 { return .Err("--watch requires --scene FILE") }
+    source := if path.len > 0 { play.read_source(path)? } else { "" }
+    level := if path.len > 0 { play.decode(source)? } else { play.demo() }
+    project(play.start(&level), watch.new(if watching { path } else { "" }, source), argv)
+}
+
+impl studio.Project for Game {
+    fn graph(&self) -> &scene.Graph from self { &self.view.graph }
+    fn sphere_geometry(&self) -> []f32 { play_view.sphere_geometry(&self.session.scene) }
+    fn labels(&self) -> []string {
+        mut labels: []string = [self.session.scene.name.clone()]
+        for item in self.session.scene.entities { labels.push(item.name.clone()) }
+        labels
+    }
+    fn reload(&mut self, now: f64) -> Result<bool, string> {
+        if self.watcher.path.len == 0 { return .Ok(false) }
+        match watch.poll(&mut self.watcher, now, play.read_source, play.decode)? {
+            .Some(level) => {
+                session := play.start(&level)
+                view := play_view.build(&session)?
+                self.session = move session
+                self.view = move view
+                cozy_control.reset(&mut self.cozy, &self.session)
+                .Ok(true)
+            },
+            .None => .Ok(false),
+        }
+    }
+    fn restart(&mut self) {
+        self.session = play.start(&self.session.scene)
+        cozy_control.reset(&mut self.cozy, &self.session)
+    }
+    fn graded(&self) -> bool { self.session.scene.theme == .Blossom }
+    fn update(&mut self, frame: &gfx.Frame, dt: f64, tick: studio.Tick, paused: bool, capturing: bool,
+        camera: input.Camera, custom_eye: bool, sky: &mut gfx.Sky) -> input.Camera {
+        aspect := f32(frame.width) / f32(frame.height)
+        blossom := self.session.scene.theme == .Blossom
+        mut active_sun := core.vec3(sky.sun[0], sky.sun[1], sky.sun[2])
+        mut view_camera := camera
+        if blossom {
+            match self.cozy_action {
+                .Sit => play.toggle_sit(&mut self.session),
+                .Emote => play.emote(&mut self.session),
+                .ResetCam => cozy_control.reset_camera(&mut self.cozy),
+                .ToggleOptions => cozy_control.toggle_options(&mut self.cozy),
+                .MoodCherry => cozy_control.set_mood(&mut self.cozy, .CherryDay),
+                .MoodGolden => cozy_control.set_mood(&mut self.cozy, .GoldenHour),
+                .MoodTwilight => cozy_control.set_mood(&mut self.cozy, .Twilight),
+                .CamClose => cozy_control.set_camera_mode(&mut self.cozy, .Close),
+                .CamNormal => cozy_control.set_camera_mode(&mut self.cozy, .Normal),
+                .CamExplore => cozy_control.set_camera_mode(&mut self.cozy, .Explore),
+                .ToggleCompass => cozy_control.toggle_compass(&mut self.cozy),
+                .ToggleStroll => cozy_control.toggle_stroll(&mut self.cozy),
+                .None => {},
+            }
+            if !capturing {
+                pre_area := play_view.framing(&self.view, &self.session, paused || capturing)
+                pre_cam := if !custom_eye { play_view.camera_blend(&pre_area, aspect, self.cozy.cam_preset_t, self.cozy.yaw, self.cozy.zoom) } else { camera }
+                cam_adj := cozy_control.cam_adjusted(&self.cozy)
+                ui_captured := play_ui.woodland_pointer_captured(f32(frame.width), f32(frame.height),
+                    paused, self.session.won, cam_adj, self.cozy.options_open, frame.input.mouse.x, frame.input.mouse.y)
+                fox_pos := if self.session.player >= 0 { play.position(&self.session, self.session.body_entities[self.session.player]) } else { core.vec3(0.0, 0.0, 0.0) }
+                radius := if self.session.player >= 0 { self.session.scene.entities[self.session.body_entities[self.session.player]].size.y * 0.5 } else { f32(0.4) }
+                support_y := canopy.surface_below(&self.view.course, &self.session, fox_pos.x, fox_pos.y - radius + 0.08, fox_pos.z)
+                cozy_dt := if dt > 0.1 { f32(0.1) } else if dt < 0.0 { f32(0.0) } else { f32(dt) }
+                controls := cozy_control.update(&mut self.cozy, &mut self.session, &pre_cam, aspect, f32(frame.width), f32(frame.height),
+                    cozy_dt, &frame.input, support_y, ui_captured)
+                match tick {
+                    .Step => { play.step(&mut self.session, controls); cozy_control.sync_toasts(&mut self.cozy, &self.session) },
+                    .Advance(seconds) => { _ := play.advance(&mut self.session, seconds, controls); cozy_control.sync_toasts(&mut self.cozy, &self.session) },
+                    .None => {},
+                }
+            }
+            active_sun = apply_blossom_mood(&mut sky, self.cozy.mood, self.session.won)
+            guide := cozy_control.guide(&self.cozy)
+            play_view.sync_guide(&mut self.view, &self.session, paused || capturing, &guide)
+        } else {
+            controls := play_view.controls(&frame.input)
+            match tick {
+                .Step => play.step(&mut self.session, controls),
+                .Advance(seconds) => { _ := play.advance(&mut self.session, seconds, controls) },
+                .None => {},
+            }
+            play_view.sync(&mut self.view, &self.session, paused || capturing)
+        }
+        area := play_view.framing(&self.view, &self.session, paused || capturing)
+        if !custom_eye {
+            view_camera = if blossom {
+                play_view.camera_blend(&area, aspect, self.cozy.cam_preset_t, self.cozy.yaw, self.cozy.zoom)
+            } else {
+                play_view.camera(&area, aspect)
+            }
+        }
+        radius := play_view.shadow_radius(&area, self.cozy.cam_preset_t, self.cozy.zoom)
+        sky.light_vp = studio.shadow_view(active_sun, area.center, radius).m
+        sky.light_dir_c = [active_sun.x, active_sun.y, active_sun.z, core.dot(area.center, active_sun) + radius * 1.6]
+        self.cozy_action = .None
+        view_camera
+    }
+    fn mesh_view(&self, eye: core.Vec3) -> gfx.MeshView { play_view.mesh_view(&self.view, &self.session, eye) }
+    fn hud(&mut self, hud: &mut widgets.State, canvas: &mut ui.Canvas, atlas: &text.Atlas, pointer: &widgets.Pointer,
+        width: f32, height: f32, paused: bool, exact: bool) -> controls.Action {
+        mut action := controls.Action.Idle
+        if self.session.scene.theme == .Blossom {
+            action = play_ui.woodland(&mut hud, &mut canvas, atlas, pointer, width, height,
+                self.session.scene.name, self.session.flowers, self.session.total_flowers, self.session.butterflies, self.session.total_butterflies, paused, self.session.won)
+            cozy_state := play.render_cozy(&self.session, exact)
+            motion := play.render_motion(&self.session, exact)
+            rest := play.render_rest(&self.session, exact)
+            snoozing := play_view.is_snoozing(&cozy_state, &motion, &rest)
+            hint := if self.cozy.compass_on {
+                cozy_control.compass_hint(&self.session, self.cozy.yaw)
+            } else {
+                cozy_control.CompassHint { active: false, is_butterfly: false, above: false, below: false, text: "", angle: 0.0 }
+            }
+            self.cozy_action = play_ui.woodland_cozy(&mut self.cozy_hud, &mut canvas, atlas, pointer, width, height,
+                &play_ui.CozyHudInfo {
+                    sitting: cozy_state.sitting,
+                    snoozing: snoozing,
+                    hovering_fox: self.cozy.hovering_fox,
+                    toast: self.cozy.toast_text.clone(),
+                    toast_alpha: cozy_control.toast_alpha(&self.cozy),
+                    cam_adjusted: cozy_control.cam_adjusted(&self.cozy),
+                    options_open: self.cozy.options_open,
+                    mood: hud_mood(self.cozy.mood),
+                    cam_mode: hud_cam_mode(self.cozy.camera_mode),
+                    compass_on: self.cozy.compass_on && hint.active,
+                    stroll_mode: self.cozy.stroll_mode,
+                    compass_text: hint.text,
+                    compass_angle: hint.angle,
+                    compass_butterfly: hint.is_butterfly,
+                    compass_above: hint.above,
+                    compass_below: hint.below,
+                    total_flowers: self.session.total_flowers,
+                    has_bonus: self.session.total_butterflies > 0,
+                })
+        } else {
+            action = controls.draw(&mut hud, &mut canvas, atlas, pointer, width, height,
+                self.session.scene.name, self.session.tick, paused, self.session.player >= 0, self.view.has_goal, self.session.won)
+        }
+        if watch.failed(&self.watcher) { controls.reload_error(&mut canvas, atlas, width) }
+        action
+    }
+}

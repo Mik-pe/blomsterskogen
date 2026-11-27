@@ -1,0 +1,9 @@
+name = "blomsterskogen-play"
+version = "0.1.0"
+root = "src/play.ddr"
+test_root = "tests/suite.ddr"
+
+[dependencies]
+core = { git = "https://github.com/Mik-pe/storm.git", rev = "849d2da196e56d6ae7b364842587f39e32df0aee", subdir = "packages/storm-core" }
+physics = { git = "https://github.com/Mik-pe/storm.git", rev = "849d2da196e56d6ae7b364842587f39e32df0aee", subdir = "packages/storm-physics" }
+engine_play = { git = "https://github.com/Mik-pe/storm.git", rev = "849d2da196e56d6ae7b364842587f39e32df0aee", subdir = "packages/storm-play", capabilities = ["filesystem"] }

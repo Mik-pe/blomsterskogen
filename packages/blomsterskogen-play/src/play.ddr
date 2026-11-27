@@ -1,7 +1,7 @@
 // Authored scenes and fixed-tick game sessions are shared by the editor and agent tools.
 capability filesystem
 
-import .codec
+import engine_play.codec as codec
 import .stride
 import core
 import physics

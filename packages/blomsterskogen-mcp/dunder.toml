@@ -1,0 +1,9 @@
+name = "blomsterskogen-mcp"
+version = "0.1.0"
+root = "src/mcp.ddr"
+test_root = "tests/suite.ddr"
+
+[dependencies]
+play = { path = "../blomsterskogen-play", capabilities = ["filesystem"] }
+image = { git = "https://github.com/Mik-pe/storm.git", rev = "849d2da196e56d6ae7b364842587f39e32df0aee", subdir = "packages/storm-image", capabilities = ["filesystem", "unsafe"] }
+engine_mcp = { git = "https://github.com/Mik-pe/storm.git", rev = "849d2da196e56d6ae7b364842587f39e32df0aee", subdir = "packages/storm-mcp", capabilities = ["stdio", "filesystem", "unsafe"] }
