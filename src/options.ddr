@@ -1,4 +1,4 @@
-import studio.args as args
+import runtime.args as args
 
 pub fn flags() -> []args.Flag {
     mut list := args.flags()

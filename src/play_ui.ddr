@@ -3,7 +3,7 @@ import text
 import ui
 import ui.widgets as widgets
 
-import studio.controls as transport
+import runtime.controls as transport
 
 fn blossom(c: &mut ui.Canvas, x: f32, y: f32, flowers: i32, total: i32, won: bool) {
     c.rounded_rect(x - 9.5, y - 9.5, 19.0, 19.0, 9.5, &ui.rgb(0.36, 0.14, 0.24))
@@ -391,18 +391,19 @@ pub fn woodland(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &text.At
     c.rounded_rect(px, py + 3.0, 142.0, panel_h, 12.0, &shade)
     c.rounded_rect(px - 1.0, py - 1.0, 144.0, panel_h + 2.0, 13.0, &pill_border)
     c.rounded_rect(px, py, 142.0, panel_h, 12.0, &plum_rose)
-    if controls.button(&mut c, atlas, 11, p, px + 6.0, py + 6.0, 58.0, 29.0, "Studio", &buttons) { action = .Studio }
-    if controls.button(&mut c, atlas, 12, p, px + 69.0, py + 6.0, 67.0, 29.0, if paused { "Fortsätt" } else { "Pausa" }, &buttons) {
+    if !won && controls.button(&mut c, atlas, 11, p, px + 6.0, py + 6.0, 58.0, 29.0, "Börja om", &buttons) {
+        action = .Restart
+    }
+    pause_x := if won { px + 6.0 } else { px + 69.0 }
+    pause_w: f32 = if won { 130.0 } else { 67.0 }
+    if controls.button(&mut c, atlas, 12, p, pause_x, py + 6.0, pause_w, 29.0, if paused { "Fortsätt" } else { "Pausa" }, &buttons) {
         action = .TogglePause
     }
     if more {
-        if paused && !won {
-            if controls.button(&mut c, atlas, 13, p, px + 6.0, py + 42.0, 58.0, 29.0, "Ett steg", &buttons) { action = .Step }
+        if controls.button(&mut c, atlas, 13, p, px + 6.0, py + 42.0, 130.0, 29.0,
+            if won { "Spela igen" } else { "Ett steg" }, &buttons) {
+            action = if won { .Restart } else { .Step }
         }
-        restart_x := if won { px + 6.0 } else { px + 69.0 }
-        restart_w: f32 = if won { 130.0 } else { 67.0 }
-        if controls.button(&mut c, atlas, 14, p, restart_x, py + 42.0, restart_w, 29.0,
-            if won { "Spela igen" } else { "Börja om" }, &buttons) { action = .Restart }
     }
     if !compact && height >= 260.0 && (!won || (has_bonus && !complete)) {
         // Reserve room on the bottom-right for woodland_cozy's action + Alternativ pill bar.

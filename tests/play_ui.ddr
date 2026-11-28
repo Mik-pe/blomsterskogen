@@ -1,7 +1,7 @@
 import text
 import ui
 import ui.widgets as widgets
-import studio.controls as transport
+import runtime.controls as transport
 import ..src.play_ui as hud
 
 fn default_cozy_info() -> hud.CozyHudInfo {
@@ -46,7 +46,7 @@ fn default_cozy_info() -> hud.CozyHudInfo {
                 chosen := hud.woodland(&mut s, &mut c, &atlas, &p, f32(width), 500.0,
                     "Blomsterskogen", if won { 10 } else { 2 }, 10, if bonus { 5 } else { 1 }, 5, paused, won)
                 left := if won { transport.Action.Restart } else if paused { transport.Action.Step } else { transport.Action.Idle }
-                expected := [transport.Action.Studio, .TogglePause, left, if paused || won { transport.Action.Restart } else { transport.Action.Idle }, .Idle]
+                expected := [if won { transport.Action.TogglePause } else { transport.Action.Restart }, .TogglePause, left, left, .Idle]
                 assert(chosen == expected[i])
             }
         }
@@ -56,7 +56,7 @@ fn default_cozy_info() -> hud.CozyHudInfo {
 @test fn both_woodland_counters_fit_beside_the_controls_in_a_short_window() {
     face := text.load_font(ui.RASTER_SIZE)
     mut atlas := text.Atlas::new(512, 512)
-    assert(atlas.add_text(&face, "Buketten är klar!Klar0123456789/Spela igenStudioPausa"))
+    assert(atlas.add_text(&face, "Buketten är klar!Klar0123456789/Spela igenPausaBörja om"))
     mut c := ui.Canvas::new()
     mut controls := widgets.State::new()
     p := widgets.Pointer::at(-1.0, -1.0, false, false)

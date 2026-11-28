@@ -2,9 +2,9 @@
 capability stdio
 
 import .app
-import studio
-import studio.args as args
-import studio.watch as watch
+import runtime
+import runtime.args as args
+import runtime.watch as watch
 import .options
 import mcp
 import play
@@ -15,15 +15,15 @@ import sys
 fn preview(session: &play.Session, path: string) -> Result<(), string> {
     argv: []string = []
     project := app.project(session.clone(), watch.new("", ""), &argv)?
-    if target_is("macos") { return studio.run<metal.Renderer, app.Game>(metal.open_preview, "Blomsterskogen", &argv, move project, .Preview, path) }
-    else { return studio.run<vulkan.Window, app.Game>(vulkan.open_preview, "Blomsterskogen", &argv, move project, .Preview, path) }
+    if target_is("macos") { return runtime.run<metal.Renderer, app.Game>(metal.open_preview, "Blomsterskogen", &argv, move project, .Preview, path) }
+    else { return runtime.run<vulkan.Window, app.Game>(vulkan.open_preview, "Blomsterskogen", &argv, move project, .Preview, path) }
 }
 
 fn main() -> i32 {
     argv := args.from_process()
     flags := options.flags()
     if args.flag(&argv, "--help") || args.flag(&argv, "-h") {
-        print(args.usage("blomsterskogen", "Play Blomsterskogen, open the material studio, or serve the game tools.", &flags))
+        print(args.usage("blomsterskogen", "Play Blomsterskogen or serve the game tools.", &flags))
         return 0
     }
     // A flag the program does not read is a typo, never a default: refuse
@@ -31,7 +31,7 @@ fn main() -> i32 {
     bad := args.unknown(&argv, &flags)
     if bad.len > 0 {
         _ := sys.eprint("blomsterskogen: unknown option " + bad)
-        print(args.usage("blomsterskogen", "Play Blomsterskogen, open the material studio, or serve the game tools.", &flags))
+        print(args.usage("blomsterskogen", "Play Blomsterskogen or serve the game tools.", &flags))
         return 2
     }
     if args.flag(&argv, "--mcp") { return mcp.serve(preview) }
@@ -39,14 +39,13 @@ fn main() -> i32 {
     project := match app.load(&argv) {
         .Ok(p) => p, .Err(message) => { _ := sys.eprint(message); return 1 },
     }
-    launch := studio.launch_mode(&argv, .Game)
     shot := args.value(&argv, "--capture")
     result := if target_is("macos") {
         open := if capture { metal.open_preview } else { metal.open }
-        studio.run<metal.Renderer, app.Game>(open, "Blomsterskogen", &argv, move project, launch, shot)
+        runtime.run<metal.Renderer, app.Game>(open, "Blomsterskogen", &argv, move project, .Game, shot)
     } else {
         open := if capture { vulkan.open_preview } else { vulkan.open }
-        studio.run<vulkan.Window, app.Game>(open, "Blomsterskogen", &argv, move project, launch, shot)
+        runtime.run<vulkan.Window, app.Game>(open, "Blomsterskogen", &argv, move project, .Game, shot)
     }
     match result {
         .Ok => 0,

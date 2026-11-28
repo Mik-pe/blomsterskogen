@@ -40,7 +40,9 @@ I `vallmo.blend` står Vallmo på bildruta 1 och sitter på bildruta 35. Riggen 
 
 I `creatures.blend` finns en separat scen för varje figur. Redigera geometri och Principled BSDF-material i Blender, välj figurens scen och exportera som **glTF Binary (.glb)** med **Active Scene** och **+Y Up**. Behåll mesharnas prefix för rörliga delar, exempelvis `WingL_` och `WingR_`. Storm animerar dem kring modellens leder.
 
-Granska exportens geometri och material direkt med `./build/blomsterskogen --glb assets/blomsterskogen/vallmo.glb`. För att använda en ny export i spelet, ersätt motsvarande GLB och bygg spelet igen. Modellerna följer med i binären och Mac-appen.
+Granska exportens geometri och material med `storm --glb /sökväg/till/blomsterskogen/assets/blomsterskogen/vallmo.glb`. Bygg verktyget från [Storms repo](https://github.com/Mik-pe/storm). För att använda en ny export i spelet, ersätt motsvarande GLB och bygg spelet igen. Modellerna följer med i binären och Mac-appen.
+
+Bygg en fristående spelapp på macOS med `dunder build --app --locked -o build/Blomsterskogen.app`. På Linux ger `dunder build --locked` den körbara spelbinären i `build/` under målets katalog.
 
 ## Testa ändringar
 
@@ -48,4 +50,4 @@ Kör `dunder test` i roten och i vart och ett av de två spelpaketen. På Mikpar
 
 ## Projektet
 
-Spelsimuleringen och agentens verktyg finns i `packages/blomsterskogen-play` och `packages/blomsterskogen-mcp`. Fönster, Studio, fysik och renderare hämtas från Storm. Uppdatera Git-revisionerna och låsfilerna tillsammans när spelet ska ta in en ny motorversion. [Spelets tidigare historik i Storm](https://github.com/Mik-pe/storm/tree/f1928299068c0a556ea8fcd8e904e61a83355448)
+Spelsimuleringen och agentens verktyg finns i `packages/blomsterskogen-play` och `packages/blomsterskogen-mcp`. Spelet använder Storms runtime, fysik och renderare. Storm Studio körs som ett eget verktyg. Uppdatera Git-revisionerna och låsfilerna tillsammans när spelet ska ta in en ny motorversion. [Spelets tidigare historik i Storm](https://github.com/Mik-pe/storm/tree/f1928299068c0a556ea8fcd8e904e61a83355448)
