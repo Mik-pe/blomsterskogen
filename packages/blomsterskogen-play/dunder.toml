@@ -4,6 +4,6 @@ root = "src/play.ddr"
 test_root = "tests/suite.ddr"
 
 [dependencies]
-core = { git = "https://github.com/Mik-pe/storm.git", rev = "46a5c937475f5d4c65aff41db6e4d045c8fee31e", subdir = "packages/storm-core" }
-physics = { git = "https://github.com/Mik-pe/storm.git", rev = "46a5c937475f5d4c65aff41db6e4d045c8fee31e", subdir = "packages/storm-physics" }
-engine_play = { git = "https://github.com/Mik-pe/storm.git", rev = "46a5c937475f5d4c65aff41db6e4d045c8fee31e", subdir = "packages/storm-play", capabilities = ["filesystem"] }
+core = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-core" }
+physics = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-physics" }
+engine_play = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-play", capabilities = ["filesystem"] }

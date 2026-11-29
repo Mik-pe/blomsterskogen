@@ -6,7 +6,7 @@ Hjälp den lilla räven Vallmo att plocka tio blommor i körsbärsgläntan. Ovan
 
 ## Spela
 
-Installera Dunder 0.13.1 och Git. På Linux behövs också SDL2 och en Vulkan-drivrutin. På macOS används systemets Metal och AppKit. Vid första bygget hämtar Dunder motorpaketen från den revision som är låst i repot.
+Installera Dunder 1.0.0 och Git. På Linux behövs också SDL2 och en Vulkan-drivrutin. På macOS används systemets Metal och AppKit. Vid första bygget hämtar Dunder motorpaketen från den revision som är låst i repot.
 
 ```sh
 git clone https://github.com/Mik-pe/blomsterskogen.git

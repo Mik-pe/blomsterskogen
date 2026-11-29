@@ -204,7 +204,7 @@ pub fn animate(g: &mut scene.Graph, course: &Course, s: &play.Session, exact: bo
         phase := t + f32(prize.index) * 1.83
         g.set_position(prize.root, core.vec3(0.082 * phase.sin(), 0.125 * (phase * 2.5).sin(), 0.068 * (phase * 1.25).cos()))
         g.set_angles(prize.root, 0.07 * phase.sin(), 0.25 * (phase * 1.37).cos(), 0.12 * (phase * 1.67).sin())
-        flap := 0.28 + 0.56 * (phase * 8.6).sin() + 0.05 * (phase * 17.2).cos()
+        flap: f32 = 0.28 + 0.56 * (phase * 8.6).sin() + 0.05 * (phase * 17.2).cos()
         g.set_rotation(prize.left, flap)
         g.set_rotation(prize.right, -flap)
     }

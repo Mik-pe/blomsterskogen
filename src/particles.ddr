@@ -192,7 +192,7 @@ fn ring(g: &mut scene.Graph, nodes: &[]ecs.Entity, origin: core.Vec3, age: f32) 
         t := age / RING_TICKS
         a := f32(i) * TAU / f32(nodes.len) + 0.28 + 0.22 * t
         travel := 0.34 + 0.72 * (1.0 - (1.0 - t) * (1.0 - t))
-        altitude := 0.12 + (PI * t).sin() * 0.26 + 0.05 * t
+        altitude: f32 = 0.12 + (PI * t).sin() * 0.26 + 0.05 * t
         pos := core.add(origin, core.vec3(a.cos() * travel, altitude, a.sin() * travel))
         rad := (0.11 + 0.12 * (PI * t).sin()) * (1.0 - t * t)
         pose(&mut g, node, pos, core.vec3(rad * 1.36, rad * 0.68, rad * 1.12), 0.16 * a.cos())
@@ -223,7 +223,7 @@ fn butterfly_burst(g: &mut scene.Graph, nodes: &[]ecs.Entity, origin: core.Vec3,
         t := local / BURST_TICKS
         a := f32(i) * 2.39996
         distance := 0.24 + (0.82 + 0.11 * f32(i % 4)) * (2.0 * t - t * t)
-        rise := 0.20 + t * (1.30 + 0.32 * a.sin()) + 0.24 * (PI * t).sin()
+        rise: f32 = 0.20 + t * (1.30 + 0.32 * a.sin()) + 0.24 * (PI * t).sin()
         pos := core.add(origin, core.vec3(a.cos() * distance, rise, a.sin() * distance))
         rad := (0.12 + 0.028 * f32(i % 3)) * (1.0 - t * t)
         pose(&mut g, node, pos, core.vec3(rad, rad, rad), 0.33 * a.sin() + t * (a.cos() * 0.7))
@@ -499,7 +499,7 @@ fn animate_dandelions(g: &mut scene.Graph, nodes: &[]ecs.Entity, seconds: f32) {
         hz := (f32((i * 11 + 3) % 24) / 23.0 - 0.5) * 20.0
         sway := seconds * (0.65 + f32(i % 3) * 0.14) + f * 2.13
         x := hx + u * 2.4 + 0.42 * sway.sin()
-        y := 0.38 + u * 2.45 + 0.22 * (sway * 1.4).cos()
+        y: f32 = 0.38 + u * 2.45 + 0.22 * (sway * 1.4).cos()
         z := hz + 0.35 * (sway * 0.85).cos() - u * 0.75
         fade := (PI * u).sin()
         rad := (0.048 + 0.018 * f32(i % 3)) * (0.65 + 0.35 * fade)
@@ -517,7 +517,7 @@ fn animate_landing_halo(g: &mut scene.Graph, node: ecs.Entity, seconds: f32, cue
     clear := if cue.fox.y > cue.support_y { cue.fox.y - cue.support_y } else { f32(0.0) }
     height_t := clamp01(clear / 3.0)
     pulse := 0.5 + 0.5 * (seconds * 3.2).sin()
-    radius := 0.34 + 0.16 * height_t + 0.015 * pulse
+    radius: f32 = 0.34 + 0.16 * height_t + 0.015 * pulse
     pos := core.vec3(cue.fox.x, cue.support_y + 0.025, cue.fox.z)
     pose_ring(&mut g, node, pos, radius, seconds * 0.45, 0.78 - 0.24 * height_t)
 }
@@ -575,7 +575,7 @@ fn animate_hearts(g: &mut scene.Graph, nodes: &[]ecs.Entity, cue: &CozyCue) {
         swirl: f32 = if use_pet { 0.95 } else { 1.45 }
         a := f32(i) * TAU / f32(nodes.len) + 0.40 + t * swirl
         spread := (if use_pet { f32(0.18) } else { f32(0.22) }) + (if use_pet { f32(0.36) } else { f32(0.46) }) * (1.0 - (1.0 - t) * (1.0 - t))
-        rise := 0.56 + t * (0.90 + 0.12 * f32(i % 3)) + 0.09 * (PI * t).sin()
+        rise: f32 = 0.56 + t * (0.90 + 0.12 * f32(i % 3)) + 0.09 * (PI * t).sin()
         pos := core.add(cue.fox, core.vec3(a.cos() * spread, rise, a.sin() * spread * 0.76))
         beat := 1.0 + 0.14 * (t * 9.0 + f32(i)).sin().abs()
         rad := (0.068 + 0.044 * (PI * t).sin()) * (1.0 - t * t * 0.55) * beat
