@@ -21,7 +21,7 @@ fn position(s: &play.Session) -> core.Vec3 { s.bodies[s.player].position }
     mut s := play.start(&meadow.level)
     assert(s.total_flowers == 4 && !s.has_goal)
     for item in &meadow.level.entities {
-        assert(item.role != .Cloud && item.role != .BoostCloud && item.role != .SuperButterfly)
+        assert(item.role != .BoostCloud && item.role != .SuperButterfly)
     }
     mut picked := 0
     for i in 0..s.scene.entities.len {

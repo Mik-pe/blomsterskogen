@@ -1,0 +1,122 @@
+import storm.math as core
+import play
+import ..src.meadow_play
+
+fn pad(session: &play.Session, name: string) -> i32 {
+    for index in 0..session.scene.entities.len {
+        item := &session.scene.entities[index]
+        if item.role == .Cloud && item.name == name { return index }
+    }
+    panic("missing mobile cloud: " + name)
+}
+
+fn position(session: &play.Session) -> core.Vec3 { session.bodies[session.player].position }
+fn grounded(session: &play.Session) -> bool { session.bodies[session.player].grounded }
+
+fn support(session: &play.Session) -> i32 {
+    body := session.bodies[session.player].platform
+    if body >= 0 { session.body_entities[body] } else { -1 }
+}
+
+fn tick(control: &mut meadow_play.Control, session: &mut play.Session, count: i32) {
+    for _ in 0..count { meadow_play.step(&mut control, &mut session) }
+}
+
+fn land(control: &mut meadow_play.Control, session: &mut play.Session, index: i32) {
+    mut airborne := false
+    for _ in 0..600 {
+        meadow_play.step(&mut control, &mut session)
+        if !grounded(session) { airborne = true }
+        if airborne && grounded(session) && support(session) == index {
+            assert(session.last_cloud == index)
+            return
+        }
+    }
+    p := position(session)
+    panic(f"missed cloud {index} at {p.x},{p.y},{p.z}, platform={support(session)}")
+}
+
+@test fn vallmo_lands_on_all_three_clouds_and_hops_again_on_the_same_one() {
+    mut meadow := meadow_play.prepare().unwrap()
+    mut session := play.start(&meadow.level)
+    mut count := 0
+    for item in &session.scene.entities { if item.role == .Cloud { count += 1 } }
+    assert(count == 3 && session.total_flowers == 4)
+    for name in ["Daggmolnet", "Sidenmolnet", "Hallonmolnet", "Hallonmolnet"] {
+        index := pad(&session, name)
+        meadow_play.tap_cloud(&mut meadow.control, &session, index)
+        land(&mut meadow.control, &mut session, index)
+        tick(&mut meadow.control, &mut session, 48)
+        assert(support(&session) == index && session.flowers == 0)
+    }
+    under := position(&session)
+    meadow_play.tap(&mut meadow.control, &session, core.vec3(under.x, 0.0, under.z))
+    tick(&mut meadow.control, &mut session, 330)
+    after := position(&session)
+    assert(grounded(&session) && support(&session) < 0 && session.flowers == 0)
+    assert((after.x - under.x).abs() < 0.11 && (after.z - under.z).abs() < 0.11)
+}
+
+@test fn either_side_of_the_glade_can_reach_the_clouds_without_collecting_a_bloom() {
+    mut meadow := meadow_play.prepare().unwrap()
+    for (x, z) in [(2.90, 0.15), (-7.80, 2.50), (-4.80, -2.50), (-0.16, -0.90)] {
+        mut level := meadow.level.clone()
+        for i in 0..level.entities.len {
+            if level.entities[i].role == .Player { level.entities[i].position = core.vec3(f32(x), 0.40, f32(z)) }
+        }
+        mut session := play.start(&level)
+        meadow_play.cancel(&mut meadow.control)
+        index := pad(&session, "Hallonmolnet")
+        meadow_play.tap_cloud(&mut meadow.control, &session, index)
+        land(&mut meadow.control, &mut session, index)
+        assert(session.flowers == 0)
+    }
+}
+
+@test fn petting_on_a_cloud_repeats_the_jump_while_ground_petting_stays_still() {
+    mut meadow := meadow_play.prepare().unwrap()
+    mut session := play.start(&meadow.level)
+    before := position(&session)
+    meadow_play.tap(&mut meadow.control, &session, core.vec3(-1.45, 0.0, 2.36))
+    meadow_play.pet(&mut meadow.control, &mut session)
+    assert(session.pet_tick == session.tick && meadow_play.marker(&meadow.control).is_none())
+    tick(&mut meadow.control, &mut session, 90)
+    after := position(&session)
+    assert(grounded(&session) && support(&session) < 0 && session.flowers == 0)
+    assert(after.x == before.x && after.z == before.z)
+    index := pad(&session, "Daggmolnet")
+    meadow_play.tap_cloud(&mut meadow.control, &session, index)
+    land(&mut meadow.control, &mut session, index)
+    meadow_play.pet(&mut meadow.control, &mut session)
+    assert(session.pet_tick == session.tick)
+    land(&mut meadow.control, &mut session, index)
+    tick(&mut meadow.control, &mut session, 48)
+    assert(support(&session) == index && session.flowers == 0)
+}
+
+@test fn retargeting_in_the_air_reaches_the_new_cloud_then_the_tapped_flower() {
+    mut meadow := meadow_play.prepare().unwrap()
+    mut session := play.start(&meadow.level)
+    first := pad(&session, "Daggmolnet")
+    last := pad(&session, "Hallonmolnet")
+    meadow_play.tap_cloud(&mut meadow.control, &session, first)
+    for _ in 0..300 {
+        meadow_play.step(&mut meadow.control, &mut session)
+        if !grounded(&session) { break }
+    }
+    assert(!grounded(&session))
+    meadow_play.tap_cloud(&mut meadow.control, &session, last)
+    land(&mut meadow.control, &mut session, last)
+    assert(session.flowers == 0)
+    meadow_play.tap_cloud(&mut meadow.control, &session, first)
+    tick(&mut meadow.control, &mut session, 8)
+    assert(!grounded(&session))
+    mut flower := -1
+    for i in 0..session.scene.entities.len {
+        if session.scene.entities[i].role == .Flower { flower = i; break }
+    }
+    assert(flower >= 0)
+    meadow_play.tap(&mut meadow.control, &session, session.scene.entities[flower].position)
+    tick(&mut meadow.control, &mut session, 440)
+    assert(grounded(&session) && support(&session) < 0 && session.flowers == 1 && session.collected[flower])
+}

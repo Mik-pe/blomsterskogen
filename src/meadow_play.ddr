@@ -15,6 +15,11 @@ const TAP_TOLERANCE: f32 = 1.15
 const WALK: f32 = 0.58
 const BRAKE_DISTANCE: f32 = 0.55
 const STALLED_TICKS: i32 = 30
+const FLOWER_CLEARANCE: f32 = 0.90
+const JUMP_REACH: f32 = 2.55
+const JUMP_RISE: f32 = 1.38
+const AIR_SPEED: f32 = 0.92
+const AIR_BRAKE: f32 = 0.068
 
 struct Blocker { min_x: f32, max_x: f32, min_z: f32, max_z: f32 }
 struct Cell { position: core.Vec3, links: [i32; 4], walkable: bool, reachable: bool }
@@ -33,6 +38,9 @@ pub struct Control {
     route: []core.Vec3,
     cue: Option<Marker>,
     stalled: i32,
+    cloud: i32,
+    flight: i32,
+    ground: Option<core.Vec3>,
 }
 
 pub struct Setup { level: play.Scene, control: Control }
@@ -78,14 +86,33 @@ fn segment(meadow: &Meadow, a: core.Vec3, b: core.Vec3) -> bool {
     true
 }
 
-fn closest(meadow: &Meadow, p: core.Vec3, radius: f32, connected: bool, link: bool) -> i32 {
+fn flower_clear(a: core.Vec3, b: core.Vec3, flowers: &[]core.Vec3) -> bool {
+    dx := b.x - a.x
+    dz := b.z - a.z
+    length := distance_squared(a, b)
+    for p in flowers {
+        past := (p.x - a.x) * dx + (p.z - a.z) * dz
+        clearance := FLOWER_CLEARANCE * FLOWER_CLEARANCE
+        // A new tap can arrive while Vallmo is just outside a bloom's sensor.
+        // Allow him to turn away without guiding him through that bloom.
+        if past <= 0.0 && distance_squared(b, p) >= clearance { continue }
+        mut t := if length > 0.0 { past / length } else { f32(0.0) }
+        if t < 0.0 { t = 0.0 }
+        if t > 1.0 { t = 1.0 }
+        nearest := core.vec3(a.x + dx * t, 0.0, a.z + dz * t)
+        if distance_squared(nearest, p) < clearance { return false }
+    }
+    true
+}
+
+fn closest(meadow: &Meadow, p: core.Vec3, radius: f32, connected: bool, link: bool, flowers: &[]core.Vec3) -> i32 {
     mut index := -1
     mut best := radius * radius
     for i in 0..meadow.cells.len {
         cell := &meadow.cells[i]
         if !cell.walkable || (connected && !cell.reachable) { continue }
         d := distance_squared(cell.position, p)
-        if d < best && (!link || segment(meadow, p, cell.position)) {
+        if d < best && flower_clear(p, cell.position, flowers) && (!link || segment(meadow, p, cell.position)) {
             index = i
             best = d
         }
@@ -93,7 +120,7 @@ fn closest(meadow: &Meadow, p: core.Vec3, radius: f32, connected: bool, link: bo
     index
 }
 
-fn paths(meadow: &Meadow, from: i32, to: i32) -> []i32 {
+fn paths(meadow: &Meadow, from: i32, to: i32, flowers: &[]core.Vec3) -> []i32 {
     mut previous: []i32 = []
     array.resize(&mut previous, meadow.cells.len, -1)
     mut queue: []i32 = [from]
@@ -105,6 +132,7 @@ fn paths(meadow: &Meadow, from: i32, to: i32) -> []i32 {
         head += 1
         for next in meadow.cells[index].links {
             if next < 0 || previous[next] >= 0 { continue }
+            if !flower_clear(meadow.cells[index].position, meadow.cells[next].position, flowers) { continue }
             previous[next] = index
             queue.push(next)
         }
@@ -153,9 +181,9 @@ fn build(level: &play.Scene, bounds: play.Bounds, spawn: core.Vec3) -> Result<Me
             }
         }
     }
-    first := closest(&meadow, spawn, TAP_TOLERANCE, false, true)
+    first := closest(&meadow, spawn, TAP_TOLERANCE, false, true, &[])
     if first < 0 { return .Err("Vallmos startplats saknar en gångbar väg") }
-    previous := paths(&meadow, first, -1)
+    previous := paths(&meadow, first, -1, &[])
     for i in 0..previous.len { meadow.cells[i].reachable = previous[i] >= 0 }
     .Ok(move meadow)
 }
@@ -188,7 +216,7 @@ pub fn prepare() -> Result<Setup, string> {
         if placed >= places.len { continue }
         p := places[placed]
         at := footing(&meadow, p.x, p.z)
-        if at.is_none() || closest(&meadow, p, TAP_TOLERANCE, true, true) < 0 {
+        if at.is_none() || closest(&meadow, p, TAP_TOLERANCE, true, true, &[]) < 0 {
             return .Err("En blomma står utan gångväg")
         }
         mut flower := item.clone()
@@ -197,14 +225,33 @@ pub fn prepare() -> Result<Setup, string> {
         keep.push(move flower)
         placed += 1
     }
+    for (name, top, width, depth, color) in [
+        ("Daggmolnet", core.vec3(-2.20, 0.62, -0.89), 1.48, 1.24, core.vec3(0.83, 0.90, 1.00)),
+        ("Sidenmolnet", core.vec3(-4.12, 1.03, 0.12), 1.55, 1.28, core.vec3(0.94, 0.86, 1.00)),
+        ("Hallonmolnet", core.vec3(-5.87, 1.27, 1.25), 1.55, 1.28, core.vec3(0.99, 0.54, 0.72)),
+    ] {
+        if footing(&meadow, top.x, top.z).is_none() { return .Err("Ett moln saknar torr mark nedanför") }
+        mut pad := play.collider(name, core.vec3(top.x, top.y - 0.14, top.z), core.vec3(f32(width), 0.28, f32(depth)))
+        pad.role = .Cloud
+        pad.color = color
+        keep.push(move pad)
+    }
     level.entities = move keep
-    .Ok(Setup { level: move level, control: Control { meadow: move meadow, route: [], cue: .None, stalled: 0 } })
+    .Ok(Setup { level: move level, control: Control { meadow: move meadow, route: [], cue: .None, stalled: 0,
+        cloud: -1, flight: -1, ground: .None } })
+}
+
+fn clear_route(control: &mut Control) {
+    control.route = []
+    control.stalled = 0
 }
 
 pub fn cancel(control: &mut Control) {
-    control.route = []
+    clear_route(&mut control)
     control.cue = .None
-    control.stalled = 0
+    control.cloud = -1
+    control.flight = -1
+    control.ground = .None
 }
 
 pub fn marker(control: &Control) -> Option<Marker> { control.cue }
@@ -221,13 +268,13 @@ fn flower_at(session: &play.Session, hit: core.Vec3) -> core.Vec3 {
     target
 }
 
-fn smooth(meadow: &Meadow, route: &[]core.Vec3, start: core.Vec3) -> []core.Vec3 {
+fn smooth(meadow: &Meadow, route: &[]core.Vec3, start: core.Vec3, flowers: &[]core.Vec3) -> []core.Vec3 {
     mut corners: []core.Vec3 = []
     mut from := start
     mut remaining := route.len
     while remaining > 0 {
         mut next := remaining - 1
-        while next > 0 && segment(meadow, from, route[next - 1]) { next -= 1 }
+        while next > 0 && flower_clear(from, route[next - 1], flowers) && segment(meadow, from, route[next - 1]) { next -= 1 }
         from = route[next]
         corners.push(from)
         remaining = next
@@ -236,40 +283,166 @@ fn smooth(meadow: &Meadow, route: &[]core.Vec3, start: core.Vec3) -> []core.Vec3
     move corners
 }
 
-pub fn tap(control: &mut Control, session: &play.Session, hit: core.Vec3) {
-    cancel(&mut control)
-    if session.player < 0 || !hit.x.is_finite() || !hit.z.is_finite() { return }
-    start := session.bodies[session.player].position
-    target := flower_at(session, hit)
-    meadow := &control.meadow
-    here := closest(meadow, start, TAP_TOLERANCE, true, true)
-    if here < 0 { return }
+fn route_to(meadow: &Meadow, start: core.Vec3, target: core.Vec3, snap: bool, flowers: &[]core.Vec3) -> []core.Vec3 {
+    here := closest(meadow, start, TAP_TOLERANCE, true, true, flowers)
+    if here < 0 { return [] }
     exact := footing(meadow, target.x, target.z)
-    mut there := if exact.is_some() { closest(meadow, target, TAP_TOLERANCE, true, true) } else { -1 }
+    match &exact {
+        .Some(end) => {
+            if flower_clear(start, end, flowers) && segment(meadow, start, end) { return [end.clone()] }
+        },
+        .None => {},
+    }
+    mut there := if exact.is_some() { closest(meadow, target, TAP_TOLERANCE, true, true, flowers) } else { -1 }
     mut goal := exact
     if there < 0 {
-        there = closest(meadow, target, TAP_TOLERANCE, true, false)
-        if there < 0 { return }
+        if !snap { return [] }
+        there = closest(meadow, target, TAP_TOLERANCE, true, false, &[])
+        if there < 0 { return [] }
         goal = .Some(meadow.cells[there].position)
     }
     end := goal.unwrap()
-    control.cue = .Some(Marker { position: end, age: 0.0 })
-    if segment(meadow, start, end) {
-        control.route.push(end)
-        return
-    }
-    previous := paths(meadow, here, there)
+    previous := paths(meadow, here, there, flowers)
     mut route: []core.Vec3 = [end]
     mut node := there
     while node >= 0 {
         route.push(meadow.cells[node].position)
-        if node == here {
-            control.route = smooth(meadow, &route, start)
-            return
-        }
+        if node == here { return smooth(meadow, &route, start, flowers) }
         node = previous[node]
     }
+    []
+}
+
+fn walk_to(control: &mut Control, session: &play.Session, target: core.Vec3) {
+    start := session.bodies[session.player].position
+    control.route = route_to(&control.meadow, start, target, true, &[])
+    if control.route.len > 0 {
+        control.cue = .Some(Marker { position: control.route[0], age: 0.0 })
+    }
+}
+
+fn cloud_top(pad: &play.Entity) -> core.Vec3 {
+    core.add(pad.position, core.vec3(0.0, pad.size.y * 0.5, 0.0))
+}
+
+fn platform(session: &play.Session) -> i32 {
+    body := session.bodies[session.player].platform
+    if body >= 0 { session.body_entities[body] } else { -1 }
+}
+
+pub fn tap(control: &mut Control, session: &play.Session, hit: core.Vec3) {
+    clear_route(&mut control)
+    control.cloud = -1
+    control.ground = .None
+    control.cue = .None
+    if session.player < 0 || !hit.x.is_finite() || !hit.z.is_finite() { return }
+    target := flower_at(session, hit)
+    if control.flight >= 0 || !session.bodies[session.player].grounded || platform(session) >= 0 {
+        control.ground = .Some(target)
+        control.cue = .Some(Marker { position: target, age: 0.0 })
+    } else {
+        walk_to(&mut control, session, target)
+    }
+}
+
+pub fn tap_cloud(control: &mut Control, session: &play.Session, index: i32) {
+    if session.player < 0 || index < 0 || index >= session.scene.entities.len { return }
+    pad := &session.scene.entities[index]
+    if pad.role != .Cloud { return }
+    clear_route(&mut control)
+    control.cloud = index
+    control.ground = .None
+    control.cue = .Some(Marker { position: cloud_top(pad), age: 0.0 })
+}
+
+pub fn pet(control: &mut Control, session: &mut play.Session) {
     cancel(&mut control)
+    play.pet(&mut session)
+    if session.player >= 0 && session.bodies[session.player].grounded {
+        tap_cloud(&mut control, session, platform(session))
+    }
+}
+
+fn flowers_near_walk(session: &play.Session) -> []core.Vec3 {
+    mut flowers: []core.Vec3 = []
+    for i in 0..session.scene.entities.len {
+        if session.scene.entities[i].role == .Flower && !session.collected[i] {
+            flowers.push(session.scene.entities[i].position)
+        }
+    }
+    move flowers
+}
+
+fn near_pad(meadow: &Meadow, start: core.Vec3, pad: &play.Entity, target: core.Vec3, flowers: &[]core.Vec3) -> []core.Vec3 {
+    top := cloud_top(pad)
+    mut best: []core.Vec3 = []
+    mut cost: f32 = 1.0e20
+    // Approach or step off from the side nearest the desired direction.
+    for (x, z) in [(1.0, 0.0), (0.7, 0.7), (0.0, 1.0), (-0.7, 0.7), (-1.0, 0.0), (-0.7, -0.7), (0.0, -1.0), (0.7, -0.7)] {
+        exit := core.vec3(top.x + f32(x) * (pad.size.x * 0.5 + 0.85), 0.0,
+            top.z + f32(z) * (pad.size.z * 0.5 + 0.85))
+        if !flower_clear(exit, top, flowers) || !segment(meadow, exit, top) { continue }
+        estimate := distance_squared(start, exit).sqrt() + distance_squared(exit, target).sqrt()
+        if estimate >= cost { continue }
+        route := route_to(meadow, start, exit, false, flowers)
+        if route.len == 0 { continue }
+        mut length := distance_squared(route[route.len - 1], start).sqrt()
+        for i in 1..route.len { length += distance_squared(route[i - 1], route[i]).sqrt() }
+        length += distance_squared(exit, target).sqrt()
+        if length < cost {
+            cost = length
+            best = move route
+        }
+    }
+    move best
+}
+
+fn can_jump(meadow: &Meadow, from: core.Vec3, foot_y: f32, top: core.Vec3, flowers: &[]core.Vec3) -> bool {
+    distance_squared(from, top) <= JUMP_REACH * JUMP_REACH && top.y - foot_y <= JUMP_RISE &&
+        flower_clear(from, top, flowers) && segment(meadow, from, top)
+}
+
+fn decide(control: &mut Control, session: &play.Session) {
+    if control.flight >= 0 || control.route.len != 0 || !session.bodies[session.player].grounded { return }
+    if control.cloud < 0 && control.ground.is_none() { return }
+    player := &session.bodies[session.player]
+    from := player.position
+    support := platform(session)
+    if control.cloud >= 0 {
+        pad := &session.scene.entities[control.cloud]
+        top := cloud_top(pad)
+        flowers := flowers_near_walk(session)
+        foot_y := from.y - player.half_extents.y
+        if can_jump(&control.meadow, from, foot_y, top, &flowers) {
+            control.flight = control.cloud
+            return
+        }
+        if support >= 0 {
+            mut remaining := distance_squared(from, top)
+            for index in 0..session.scene.entities.len {
+                if session.scene.entities[index].role != .Cloud || index == support || index == control.cloud { continue }
+                candidate := cloud_top(&session.scene.entities[index])
+                distance := distance_squared(candidate, top)
+                if distance < remaining && can_jump(&control.meadow, from, foot_y, candidate, &flowers) {
+                    remaining = distance
+                    control.flight = index
+                }
+            }
+            if control.flight >= 0 { return }
+            control.route = near_pad(&control.meadow, from, &session.scene.entities[support], top, &flowers)
+        } else {
+            control.route = near_pad(&control.meadow, from, pad, top, &flowers)
+        }
+    } else {
+        target := control.ground.unwrap()
+        if support < 0 {
+            control.ground = .None
+            walk_to(&mut control, session, target)
+            return
+        }
+        control.route = near_pad(&control.meadow, from, &session.scene.entities[support], target, &[])
+    }
+    if control.route.len == 0 { cancel(&mut control) }
 }
 
 pub fn step(control: &mut Control, session: &mut play.Session) {
@@ -284,16 +457,31 @@ pub fn step(control: &mut Control, session: &mut play.Session) {
             _ := control.route.pop()
             control.stalled = 0
         }
-        if control.route.len > 0 {
+        decide(&mut control, session)
+        if control.flight >= 0 {
+            aim = cloud_top(&session.scene.entities[control.flight])
+            dx := aim.x - from.x
+            dz := aim.z - from.z
+            distance := (dx * dx + dz * dz).sqrt()
+            // Horizontal input is speed, so brake as we enter the cushion.
+            scale := if distance > AIR_BRAKE { AIR_SPEED / distance } else { AIR_SPEED / AIR_BRAKE }
+            input.x = dx * scale
+            input.z = dz * scale
+            input.jump = session.bodies[session.player].grounded
+        } else if control.route.len > 0 {
             aim = control.route[control.route.len - 1]
             before = distance_squared(from, aim)
             distance := before.sqrt()
-            speed := if control.route.len == 1 && distance < BRAKE_DISTANCE { WALK * distance / BRAKE_DISTANCE } else { WALK }
-            input.x = (aim.x - from.x) / distance * speed
-            input.z = (aim.z - from.z) / distance * speed
+            scale := if control.route.len == 1 && distance < BRAKE_DISTANCE { WALK / BRAKE_DISTANCE } else { WALK / distance }
+            input.x = (aim.x - from.x) * scale
+            input.z = (aim.z - from.z) * scale
         }
     }
     play.step(&mut session, input)
+    if control.flight >= 0 && session.player >= 0 && session.bodies[session.player].grounded {
+        if control.cloud == control.flight || platform(session) != control.flight { control.cloud = -1 }
+        control.flight = -1
+    }
     if control.route.len > 0 && session.player >= 0 {
         after := distance_squared(session.bodies[session.player].position, aim)
         control.stalled = if before - after > 0.00005 { 0 } else { control.stalled + 1 }
@@ -303,5 +491,6 @@ pub fn step(control: &mut Control, session: &mut play.Session) {
         .Some(cue) => { cue.age += f32(play.TICK_SECONDS) },
         .None => {},
     }
-    if control.route.len == 0 && control.cue.is_some() && control.cue.unwrap().age >= 0.7 { control.cue = .None }
+    if control.route.len == 0 && control.cloud < 0 && control.flight < 0 && control.ground.is_none() &&
+        control.cue.is_some() && control.cue.unwrap().age >= 0.7 { control.cue = .None }
 }
