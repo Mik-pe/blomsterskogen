@@ -30,6 +30,39 @@ import ..src.woodland_ground
     assert(walk_surface.top(&other, 0.0, 0.0).is_none())
 }
 
+@test fn contact_keeps_tile_edges_and_triangles_wider_than_a_tile() {
+    mut vertices: []f32 = []
+    for row in 0..8 {
+        for column in 0..8 {
+            x := f32(column - 4)
+            z := f32(row - 4)
+            a := gfx.vertex(x, -3.0, z, 0.0, 1.0, 0.0, 0.0, 0.0)
+            b := gfx.vertex(x + 1.0, -3.0, z, 0.0, 1.0, 0.0, 0.0, 0.0)
+            c := gfx.vertex(x, -3.0, z + 1.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+            gfx.push_triangle(&mut vertices, a, b, c)
+        }
+    }
+    a := gfx.vertex(4.0, -1.0, -4.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+    b := gfx.vertex(-4.0, -1.0, 4.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+    c := gfx.vertex(4.0, -1.0, 4.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+    gfx.push_triangle(&mut vertices, a, b, c)
+    art := gltf.Asset { parts: [gltf.Part { name: "patch", material_name: "grass", color: [1.0; 4],
+        metallic: 0.0, roughness: 0.8, vertices: vertices, texture: -1, sampler: gfx.sampler(),
+        metallic_roughness: -1, metallic_roughness_sampler: gfx.sampler(),
+        emissive: -1, emissive_sampler: gfx.sampler(), emissive_factor: [0.0; 4],
+        occlusion: -1, occlusion_sampler: gfx.sampler(), occlusion_strength: 1.0,
+        normal: -1, normal_sampler: gfx.sampler(), normal_scale: 1.0 }], images: [] }
+    surface := walk_surface.build(&art, &["grass"])
+    assert(walk_surface.top(&surface, -4.0, -4.0) == .Some(-3.0))
+    assert(walk_surface.top(&surface, -2.40001, -3.9) == .Some(-3.0))
+    assert(walk_surface.top(&surface, -2.4, -3.9) == .Some(-3.0))
+    assert(walk_surface.top(&surface, -2.39999, -3.9) == .Some(-3.0))
+    assert(walk_surface.top(&surface, 0.25, 0.25) == .Some(-1.0))
+    assert(walk_surface.top(&surface, 4.0, 4.0) == .Some(-1.0))
+    assert(walk_surface.top(&surface, -3.25, -3.25).is_none())
+    assert(walk_surface.top(&surface, 4.00001, 4.0).is_none())
+}
+
 @test fn fox_uses_the_meadow_and_tracks_the_rendered_cloud_rebound() {
     level := play.demo()
     mut s := play.start(&level)

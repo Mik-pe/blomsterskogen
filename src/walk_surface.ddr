@@ -2,14 +2,31 @@
 import storm.math as core
 import gfx
 import storm.assets.gltf
+import std.array
 
 struct Triangle {
     origin: core.Vec3, ab: core.Vec3, ac: core.Vec3, inverse: f32,
     left: f32, right: f32, back: f32, front: f32,
 }
-pub struct Surface { faces: []Triangle, ceiling: f32 }
+struct Axis { low: f32, high: f32, scale: f64 }
 
-pub fn empty() -> Surface { Surface { faces: [], ceiling: -1.0e20 } }
+impl Axis {
+    fn new(low: f32, high: f32, side: i32) -> Self {
+        Self { low: low, high: high, scale: f64(side) / (f64(high) - f64(low)) }
+    }
+
+    fn cell(&self, value: f32, side: i32) -> i32 {
+        cell := i32((f64(value) - f64(self.low)) * self.scale)
+        if cell < side { cell } else { side - 1 }
+    }
+
+    fn contains(&self, value: f32) -> bool { value >= self.low && value <= self.high }
+}
+
+struct Tiles { side: i32, x: Axis, z: Axis, cells: [][]i32, wide: []i32 }
+pub struct Surface { faces: []Triangle, tiles: Option<Tiles>, ceiling: f32 }
+
+pub fn empty() -> Surface { Surface { faces: [], tiles: .None, ceiling: -1.0e20 } }
 fn min3(a: f32, b: f32, c: f32) -> f32 { if a < b && a < c { a } else if b < c { b } else { c } }
 fn max3(a: f32, b: f32, c: f32) -> f32 { -min3(-a, -b, -c) }
 fn point(v: &[]f32, i: i32) -> core.Vec3 { core.vec3(v[i], v[i+1], v[i+2]) }
@@ -36,14 +53,48 @@ pub fn build(art: &gltf.Asset, materials: &[]string) -> Surface {
                 left: min3(a.x, b.x, c.x), right: max3(a.x, b.x, c.x), back: min3(a.z, b.z, c.z), front: max3(a.z, b.z, c.z) })
         }
     }
+    if result.faces.len > 0 { result.tiles = .Some(tile_faces(&result.faces)) }
     move result
 }
 
-pub fn top(surface: &Surface, x: f32, z: f32) -> Option<f32> {
-    mut found := false
-    mut highest: f32 = 0.0
-    for i in 0..surface.faces.len {
-        f := &surface.faces[i]
+fn tile_faces(faces: &[]Triangle) -> Tiles {
+    mut left := faces[0].left
+    mut right := faces[0].right
+    mut back := faces[0].back
+    mut front := faces[0].front
+    for face in faces {
+        if face.left < left { left = face.left }
+        if face.right > right { right = face.right }
+        if face.back < back { back = face.back }
+        if face.front > front { front = face.front }
+    }
+    side := 1 + i32((f64(faces.len) * 0.25).sqrt())
+    mut tiles := Tiles { side: side, x: Axis::new(left, right, side), z: Axis::new(back, front, side), cells: [], wide: [] }
+    blank: []i32 = []
+    array.resize(&mut tiles.cells, side * side, &blank)
+    for i in 0..faces.len {
+        f := &faces[i]
+        x0 := tiles.x.cell(f.left, side)
+        x1 := tiles.x.cell(f.right, side)
+        z0 := tiles.z.cell(f.back, side)
+        z1 := tiles.z.cell(f.front, side)
+        // Bound the storage used by triangles whose boxes span many cells.
+        if (x1 - x0 + 1) * (z1 - z0 + 1) > 16 {
+            tiles.wide.push(i)
+            continue
+        }
+        for z in z0..(z1 + 1) {
+            for x in x0..(x1 + 1) { tiles.cells[z * side + x].push(i) }
+        }
+    }
+    move tiles
+}
+
+struct Hit { face: i32, y: f32 }
+
+fn highest(faces: &[]Triangle, candidates: &[]i32, x: f32, z: f32, hit: &mut Hit) {
+    for index in candidates {
+        f := &faces[index]
         if x < f.left || x > f.right || z < f.back || z > f.front { continue }
         dx := x - f.origin.x
         dz := z - f.origin.z
@@ -51,7 +102,19 @@ pub fn top(surface: &Surface, x: f32, z: f32) -> Option<f32> {
         v := (f.ab.x * dz - f.ab.z * dx) * f.inverse
         if u < -0.000001 || v < -0.000001 || u + v > 1.000001 { continue }
         y := f.origin.y + u * f.ab.y + v * f.ac.y
-        if !found || y > highest { found = true; highest = y }
+        if hit.face < 0 || y > hit.y || (y == hit.y && index < hit.face) {
+            hit.face = index
+            hit.y = y
+        }
     }
-    if found { .Some(highest) } else { .None }
+}
+
+pub fn top(surface: &Surface, x: f32, z: f32) -> Option<f32> {
+    tiles := match &surface.tiles { .Some(index) => index, .None => { return .None } }
+    if !tiles.x.contains(x) || !tiles.z.contains(z) { return .None }
+    cell := tiles.z.cell(z, tiles.side) * tiles.side + tiles.x.cell(x, tiles.side)
+    mut hit := Hit { face: -1, y: 0.0 }
+    highest(&surface.faces, &tiles.cells[cell], x, z, &mut hit)
+    highest(&surface.faces, &tiles.wide, x, z, &mut hit)
+    if hit.face >= 0 { .Some(hit.y) } else { .None }
 }
