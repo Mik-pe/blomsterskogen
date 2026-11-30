@@ -43,7 +43,8 @@ extern "C" fn android_activity(activity: ptr, _saved_state: ptr, _saved_size: us
 unsafe fn start_android(activity: ptr) -> Result<(), string> {
     project := meadow.project()?
     player := mobile.player<vulkan.Window, meadow.Game>(move project, meadow.lifecycle<vulkan.Window>())
-    android.install_game(activity, move player, mobile.callbacks<vulkan.Window, meadow.Game>())
+    budget := gfx.PixelBudget::new(1280 * 800)?
+    android.install_game_with_budget(activity, move player, mobile.callbacks<vulkan.Window, meadow.Game>(), budget)
 }
 
 fn main() -> i32 {

@@ -10,7 +10,7 @@ Peka på en blomma så går Vallmo dit och plockar den. Peka på marken för att
 
 Hallonfågeln Pip flyger en liten runda när du pekar på henne. Klappa Sovigelkotten så tittar den upp ur sin lövbädd. Peka på den mintgröna Blomkannan så tippar den och vattnar. Du kan leka med dem igen, även när buketten är klar.
 
-Spelet kräver Android 8.0 eller senare på en ARM64-enhet med Vulkan. För att bygga APK:n, lägg Blomsterskogen, Storm och Dunder i varsin katalog bredvid varandra. Använd [Storms mobilverktyg](https://github.com/Mik-pe/storm/blob/454f446d6536911264d67c8920de7c011f6e6210/README.md#kör-first-light-på-telefonen) och en [Dunder-version med Android-stöd](https://github.com/Mik-pe/dunder/commit/409dedf5eb3ad4467fe3ef9785527bbc45c4e374). Kör från Blomsterskogens rot med Android-enhetens serienummer från `adb devices`.
+Spelet kräver Android 8.0 eller senare på en ARM64-enhet med Vulkan. För att bygga APK:n, lägg Blomsterskogen, Storm och Dunder i varsin katalog bredvid varandra. Använd [Storms mobilverktyg](https://github.com/Mik-pe/storm/blob/6b957be89e17ae194de56c55701757a88d63f03a/README.md#kör-first-light-på-telefonen) och en [Dunder-version med Android-stöd](https://github.com/Mik-pe/dunder/commit/409dedf5eb3ad4467fe3ef9785527bbc45c4e374). Kör från Blomsterskogens rot med Android-enhetens serienummer från `adb devices`.
 
 ```sh
 export DUNDER="$(cd ../dunder && ./tools/bootstrap.sh)"

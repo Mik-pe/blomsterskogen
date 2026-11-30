@@ -5,5 +5,5 @@ test_root = "tests/suite.ddr"
 
 [dependencies]
 play = { path = "../blomsterskogen-play", capabilities = ["filesystem"] }
-storm = { git = "https://github.com/Mik-pe/storm.git", rev = "454f446d6536911264d67c8920de7c011f6e6210", subdir = "packages/storm", capabilities = ["filesystem", "unsafe"] }
-engine_mcp = { git = "https://github.com/Mik-pe/storm.git", rev = "454f446d6536911264d67c8920de7c011f6e6210", subdir = "packages/storm-mcp", capabilities = ["stdio"] }
+storm = { git = "https://github.com/Mik-pe/storm.git", rev = "6b957be89e17ae194de56c55701757a88d63f03a", subdir = "packages/storm", capabilities = ["filesystem", "unsafe"] }
+engine_mcp = { git = "https://github.com/Mik-pe/storm.git", rev = "6b957be89e17ae194de56c55701757a88d63f03a", subdir = "packages/storm-mcp", capabilities = ["stdio"] }
