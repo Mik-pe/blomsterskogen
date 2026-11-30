@@ -1,6 +1,6 @@
 // The playable art travels in the executable on every platform.
-import gltf
-import gltf.nodes as nodes
+import storm.assets.gltf
+import storm.assets.gltf.nodes
 import std.json as json
 import .model
 

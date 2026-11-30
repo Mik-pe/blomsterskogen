@@ -1,5 +1,5 @@
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import ..src.art_asset
 import ..src.play_view
 import play
@@ -23,7 +23,7 @@ fn step(s: &mut play.Session, x: f32, ticks: i32) {
     step(&mut s, 0.3, 28)
     assert(play.render_rest(&s, true).weight == 0.0)
     step(&mut s, 0.0, 1)
-    s.accumulator = 0.5
+    play.set_render_alpha(&mut s, 0.5)
     halfway := play.render_rest(&s, false)
     assert(halfway.weight > 0.0 && halfway.weight < play.render_rest(&s, true).weight)
     assert(play.render_rest(&s, true).age == 0.0)

@@ -1,9 +1,33 @@
 import std.math as _
-import text
-import ui
-import ui.widgets as widgets
+import storm.text
+import storm.ui
+import storm.ui.interaction
+import storm.ui.layout
+import storm.ui.widgets
+import storm.app as transport
 
-import runtime.controls as transport
+struct ButtonTheme { fill: ui.Color, hot: ui.Color, active: ui.Color, ink: ui.Color }
+
+pub struct Buttons { pointer: interaction.Capture<i32> }
+
+impl Buttons {
+    pub fn new() -> Self { Self { pointer: interaction.Capture<i32>::new() } }
+
+    fn end(&mut self, p: &widgets.Pointer) {
+        if !p.down { self.pointer.release() }
+    }
+
+    fn button(&mut self, canvas: &mut ui.Canvas, atlas: &text.Atlas, id: i32, p: &widgets.Pointer,
+        x: f32, y: f32, w: f32, h: f32, label: string, theme: &ButtonTheme) -> bool {
+        hover := self.pointer.key.is_none() && layout.rect(x, y, w, h).contains(p.x, p.y)
+        clicked := self.pointer.press(.Some(id), hover && p.pressed)
+        fill := if self.pointer.key == .Some(id) { theme.active } else if hover { theme.hot } else { theme.fill }
+        canvas.rounded_rect(x, y, w, h, 5.0, &fill)
+        tw := ui.Canvas::text_width(atlas, label, 0.61)
+        canvas.text(atlas, label, x + (w - tw) * 0.5, y + (h - 14.0) * 0.5 - 1.0, 0.61, &theme.ink)
+        clicked
+    }
+}
 
 fn blossom(c: &mut ui.Canvas, x: f32, y: f32, flowers: i32, total: i32, won: bool) {
     c.rounded_rect(x - 9.5, y - 9.5, 19.0, 19.0, 9.5, &ui.rgb(0.36, 0.14, 0.24))
@@ -248,7 +272,7 @@ fn pick_woodland_hint(atlas: &text.Atlas, max_w: f32, won: bool, has_bonus: bool
     ""
 }
 
-pub fn woodland(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &text.Atlas, p: &widgets.Pointer,
+pub fn woodland(controls: &mut Buttons, c: &mut ui.Canvas, atlas: &text.Atlas, p: &widgets.Pointer,
     width: f32, height: f32, title: string, flowers: i32, total: i32,
     butterflies: i32, total_butterflies: i32, paused: bool, won: bool) -> transport.Action {
     compact := width < 430.0
@@ -375,13 +399,9 @@ pub fn woodland(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &text.At
         }
     }
 
-    controls.begin()
     mut action := transport.Action.Idle
-    mut buttons := widgets.theme()
-    buttons.fill = ui.rgb(0.46, 0.21, 0.31)
-    buttons.fill_hot = ui.rgb(0.58, 0.28, 0.40)
-    buttons.fill_active = ui.rgb(0.68, 0.35, 0.48)
-    buttons.ink = cream
+    buttons := ButtonTheme { fill: ui.rgb(0.46, 0.21, 0.31), hot: ui.rgb(0.58, 0.28, 0.40),
+        active: ui.rgb(0.68, 0.35, 0.48), ink: cream }
     more := paused || won
     panel := transport_rect(width, height, paused, won)
     px := panel.x
@@ -461,25 +481,18 @@ pub struct CozyHudInfo {
     has_bonus: bool,
 }
 
-fn cozy_button_theme(active: bool) -> widgets.Theme {
-    mut t := widgets.theme()
+fn cozy_button_theme(active: bool) -> ButtonTheme {
     if active {
-        t.fill = ui.rgb(0.46, 0.21, 0.31)
-        t.fill_hot = ui.rgb(0.58, 0.28, 0.40)
-        t.fill_active = ui.rgb(0.68, 0.35, 0.48)
-        t.ink = ui.rgb(1.0, 0.96, 0.92)
-    } else {
-        t.fill = ui.rgb(0.98, 0.86, 0.90)
-        t.fill_hot = ui.rgb(0.97, 0.77, 0.84)
-        t.fill_active = ui.rgb(0.92, 0.63, 0.74)
-        t.ink = ui.rgb(0.32, 0.12, 0.21)
+        return ButtonTheme { fill: ui.rgb(0.46, 0.21, 0.31), hot: ui.rgb(0.58, 0.28, 0.40),
+            active: ui.rgb(0.68, 0.35, 0.48), ink: ui.rgb(1.0, 0.96, 0.92) }
     }
-    t
+    ButtonTheme { fill: ui.rgb(0.98, 0.86, 0.90), hot: ui.rgb(0.97, 0.77, 0.84),
+        active: ui.rgb(0.92, 0.63, 0.74), ink: ui.rgb(0.32, 0.12, 0.21) }
 }
 
 // Draw a cozy pastel button with an optional reserved left icon lane so glyphs never overlap icons.
-fn cozy_label_button(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &text.Atlas, id: i32, p: &widgets.Pointer,
-    x: f32, y: f32, w: f32, h: f32, label: string, scale: f32, icon_pad: f32, theme: &widgets.Theme) -> bool {
+fn cozy_label_button(controls: &mut Buttons, c: &mut ui.Canvas, atlas: &text.Atlas, id: i32, p: &widgets.Pointer,
+    x: f32, y: f32, w: f32, h: f32, label: string, scale: f32, icon_pad: f32, theme: &ButtonTheme) -> bool {
     clicked := controls.button(&mut c, atlas, id, p, x, y, w, h, "", theme)
     tw := ui.Canvas::text_width(atlas, label, scale)
     mut tx := if icon_pad <= 0.0 {
@@ -494,7 +507,7 @@ fn cozy_label_button(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &te
     clicked
 }
 
-fn draw_options_card(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &text.Atlas, p: &widgets.Pointer,
+fn draw_options_card(controls: &mut Buttons, c: &mut ui.Canvas, atlas: &text.Atlas, p: &widgets.Pointer,
     width: f32, height: f32, info: &CozyHudInfo) -> CozyAction {
     card := options_card_rect(width, height)
     if card.w <= 0.0 || card.h <= 0.0 { return .None }
@@ -591,9 +604,8 @@ fn draw_options_card(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &te
     action
 }
 
-pub fn woodland_cozy(controls: &mut widgets.State, c: &mut ui.Canvas, atlas: &text.Atlas, p: &widgets.Pointer,
+pub fn woodland_cozy(controls: &mut Buttons, c: &mut ui.Canvas, atlas: &text.Atlas, p: &widgets.Pointer,
     width: f32, height: f32, info: &CozyHudInfo) -> CozyAction {
-    controls.begin()
     mut action := CozyAction.None
     compact := width < 430.0
     pad: f32 = if compact { 10.0 } else { 18.0 }

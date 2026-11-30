@@ -1,9 +1,9 @@
 import .canopy
 import .fox_animation
 import .woodland_ground
-import core
+import storm.math as core
 import gfx
-import gltf
+import storm.assets.gltf
 
 fn vertex(vertices: &[]f32, i: i32) -> core.Vec3 { core.vec3(vertices[i], vertices[i+1], vertices[i+2]) }
 

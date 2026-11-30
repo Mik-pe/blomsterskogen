@@ -1,11 +1,11 @@
 // Whole-body acting is layered on the gait before the feet are solved.
 import .fox_animation as fox
-import core
+import storm.math as core
 import gfx
-import gltf
-import scene
+import storm.assets.gltf
+import storm.scene
 import play
-import scene.animation as anim
+import storm.scene.animation as anim
 import std.math as math
 
 pub struct Focus { height: f32, weight: f32 }

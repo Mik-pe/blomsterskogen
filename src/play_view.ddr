@@ -1,11 +1,11 @@
 // Map simulation poses to ordinary scene nodes. Rendering never writes to the physics world.
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
-import input
+import storm.input
 import play
-import scene
-import runtime.args as args
+import storm.scene
+import storm.app.args
 import .canopy
 import .cozy_control
 import .particles
@@ -24,12 +24,13 @@ pub struct View {
     extent: core.Vec3,
 }
 
-// Lower the sphere tessellation on dense levels to keep both passes in the initial allocation.
-pub fn sphere_geometry(scene: &play.Scene) -> []f32 {
+fn dense_spheres(scene: &play.Scene) -> bool {
     mut count := 0
-    for item in scene.entities { if item.shape == .Sphere { count += 1 } }
-    if count <= 32 { return gfx.sphere(24, 12) }
-    return gfx.sphere(16, 6)
+    for item in scene.entities {
+        if item.shape == .Sphere { count += 1 }
+        if count > 32 { return true }
+    }
+    false
 }
 
 pub fn build(session: &play.Session) -> Result<View, string> {
@@ -39,6 +40,8 @@ pub fn build(session: &play.Session) -> Result<View, string> {
     mut player_node := -1
     mut lo := core.vec3(0.0, 0.0, 0.0)
     mut hi := lo
+    dense := dense_spheres(&session.scene)
+    mut sphere_owner: Option<ecs.Entity> = .None
     for i in 0..session.scene.entities.len {
         item := &session.scene.entities[i]
         pos := play.position(session, i)
@@ -57,7 +60,17 @@ pub fn build(session: &play.Session) -> Result<View, string> {
         _ := graph.set_name(node, item.name.clone())
         if item.role == .Collider || canopy.modeled(item.role) || (session.scene.theme == .Blossom && (item.role == .Player || item.role == .Flower)) { continue }
         sphere := item.shape == .Sphere
-        _ := graph.set_shape(node, if sphere { scene.Shape.Sphere } else { scene.Shape.Cube })
+        if sphere && dense {
+            match sphere_owner {
+                .Some(owner) => { _ := graph.share_mesh(node, owner) },
+                .None => {
+                    _ := graph.set_mesh(node, gfx.sphere(16, 6))
+                    sphere_owner = .Some(node)
+                },
+            }
+        } else {
+            _ := graph.set_shape(node, if sphere { scene.Shape.Sphere } else { scene.Shape.Cube })
+        }
         // Built-in boxes span 1.2 world units, spheres span two.
         _ := graph.set_scale(node, if sphere { half } else { core.scale(item.size, 1.0 / 1.2) })
         c := item.color

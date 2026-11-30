@@ -1,7 +1,7 @@
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
-import gltf
+import storm.assets.gltf
 import play
 import ..src.play_view
 import ..src.walk_surface
@@ -50,7 +50,7 @@ import ..src.woodland_ground
     s.last_cloud = idx
     s.cloud_tick = 0
     s.tick = 3
-    s.accumulator = 0.5
+    play.set_render_alpha(&mut s, 0.5)
     for exact in [true, false] {
         play_view.sync(&mut w, &s, exact)
         rendered := w.graph.local(pad.node)

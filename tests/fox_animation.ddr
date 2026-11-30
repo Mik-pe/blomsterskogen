@@ -1,8 +1,8 @@
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
 import play
-import scene
+import storm.scene
 import std.text as text
 import ..src.art_asset
 import ..src.fox_animation as fox
@@ -192,7 +192,7 @@ fn named(g: &scene.Graph, name: string) -> Option<ecs.Entity> {
         diagonal := tick >= 17
         play.step(&mut s, play.Input { x: 1.0, z: if diagonal { 1.0 } else { 0.0 }, jump: false })
         for fraction in [0.0, 0.5] {
-            s.accumulator = fraction
+            play.set_render_alpha(&mut s, f32(fraction))
             m := play.render_motion(&s, false)
             phase := m.walk_phase / 6.2831853
             if tick < 14 || phase < 0.0 || phase > 0.37 { holding = false; continue }
@@ -340,7 +340,7 @@ struct TailMesh { node: ecs.Entity, vertices: []f32 }
     for tick in 0..42 {
         play.step(&mut s, play.Input { x: 1.0, z: 0.0, jump: false })
         for fraction in [0.0, 0.5] {
-            s.accumulator = fraction
+            play.set_render_alpha(&mut s, f32(fraction))
             m := play.render_motion(&s, false)
             phase := m.walk_phase / 6.2831853 - 0.027
             if tick < 12 || phase < 0.32 || phase > 0.47 { held = false; continue }

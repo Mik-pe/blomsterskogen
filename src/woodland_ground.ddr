@@ -1,7 +1,7 @@
 import .canopy
 import .walk_surface
-import core
-import gltf
+import storm.math as core
+import storm.assets.gltf
 import play
 
 pub struct Ground { meadow: walk_surface.Surface }

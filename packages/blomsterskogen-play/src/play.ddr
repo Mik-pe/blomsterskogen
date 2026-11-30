@@ -1,19 +1,19 @@
 // Authored scenes and fixed-tick game sessions are shared by the editor and agent tools.
 capability filesystem
 
-import engine_play.codec as codec
+import .codec
 import .stride
-import core
-import physics
+import storm.math as core
+import storm.physics
+import storm.time as clock
 import std.fs as fs
 import std.json as json
 import std.math as math
 import sys
 
 pub const MAX_ENTITIES: i32 = 128
-pub const TICK_RATE: i32 = 60
-pub const TICK_SECONDS: f64 = 1.0 / 60.0
-const MAX_CATCHUP: i32 = 8
+pub const TICK_RATE: i32 = clock.TICK_RATE
+pub const TICK_SECONDS: f64 = clock.TICK_SECONDS
 const RUN_SPEED: f32 = 4.5
 const BOOST_SPEED: f32 = 8.2
 const TAU: f32 = 6.2831853
@@ -55,7 +55,7 @@ pub struct Session {
     last_cloud: i32, cloud_tick: i64, cloud_origin: core.Vec3, body_entities: []i32, has_goal: bool,
     heading: f32, walk_phase: f32, walking: bool,
     motion: MotionTick, previous_motion: MotionTick, forward_speed: f32, trail: stride.Trail,
-    previous: []core.Vec3, accumulator: f64, jump_pending: bool,
+    previous: []core.Vec3, clock: clock.FixedClock, render_alpha: f64, jump_pending: bool,
     cozy_sitting: bool, sit_tick: i64, sit_weight: f32, prev_sit_weight: f32, pet_tick: i64, emote_tick: i64,
 }
 
@@ -385,7 +385,7 @@ pub fn start(scene: &Scene) -> Session {
     }
     mut session := Session {
         scene: scene.clone(), tick: 0, won: false, contacts: 0, player: -1, previous: [],
-        bodies: [], body_indices: [], sensors: [], accumulator: 0.0, jump_pending: false,
+        bodies: [], body_indices: [], sensors: [], clock: clock.FixedClock::new(), render_alpha: 0.0, jump_pending: false,
         collected: [], flowers: 0, total_flowers: 0, last_flower: -1, picked_tick: -1,
         butterflies: 0, total_butterflies: 0, last_butterfly: -1, butterfly_tick: -1,
         last_cloud: -1, cloud_tick: -1, cloud_origin: core.vec3(0.0, 0.0, 0.0), body_entities: [], has_goal: false,
@@ -437,14 +437,16 @@ pub fn position(s: &Session, index: i32) -> core.Vec3 {
     s.bodies[body].position
 }
 
+pub fn set_render_alpha(s: &mut Session, alpha: f32) { s.render_alpha = f64(alpha) }
+
 pub fn render_position(s: &Session, index: i32) -> core.Vec3 {
     before := s.previous[index]
-    core.add(before, core.scale(core.sub(position(s, index), before), f32(s.accumulator)))
+    core.add(before, core.scale(core.sub(position(s, index), before), f32(s.render_alpha)))
 }
 
 pub fn render_tick_offset(s: &Session, exact: bool) -> f32 {
     if exact || s.tick == 0 { return 0.0 }
-    f32(s.accumulator - 1.0)
+    f32(s.render_alpha - 1.0)
 }
 
 // Recover the player centre and orientation at a planted paw's touchdown.
@@ -462,7 +464,7 @@ pub fn stride_anchor(s: &Session, exact: bool, distance_back: f32) -> StrideAnch
         }
         return StrideAnchor { position: p, heading: m.heading, run_weight: m.run_weight, distance: 0.0 }
     }
-    support_anchor(s, if at_tick { f64(1.0) } else { s.accumulator }, distance_back)
+    support_anchor(s, if at_tick { f64(1.0) } else { s.render_alpha }, distance_back)
 }
 
 pub fn last_support_anchor(s: &Session, distance_back: f32) -> StrideAnchor {
@@ -496,8 +498,8 @@ pub struct Rest { age: f32, weight: f32 }
 pub fn render_rest(s: &Session, exact: bool) -> Rest {
     if exact || s.tick == 0 { return Rest { age: event_age(s.tick, s.motion.rest_tick, 0.0), weight: s.motion.rest_weight } }
     Rest {
-        age: event_age(s.tick - 1, s.previous_motion.rest_tick, s.accumulator),
-        weight: s.previous_motion.rest_weight + f32(s.accumulator) * (s.motion.rest_weight - s.previous_motion.rest_weight)
+        age: event_age(s.tick - 1, s.previous_motion.rest_tick, s.render_alpha),
+        weight: s.previous_motion.rest_weight + f32(s.render_alpha) * (s.motion.rest_weight - s.previous_motion.rest_weight)
     }
 }
 
@@ -520,9 +522,9 @@ pub fn toggle_sit(s: &mut Session) {
 pub fn render_cozy(s: &Session, exact: bool) -> CozyState {
     at_tick := exact || s.tick == 0
     tick := if at_tick { s.tick } else { s.tick - 1 }
-    fraction := if at_tick { f64(0.0) } else { s.accumulator }
+    fraction := if at_tick { f64(0.0) } else { s.render_alpha }
     weight := if at_tick { s.sit_weight }
-    else { s.prev_sit_weight + f32(s.accumulator) * (s.sit_weight - s.prev_sit_weight) }
+    else { s.prev_sit_weight + f32(s.render_alpha) * (s.sit_weight - s.prev_sit_weight) }
     CozyState {
         sitting: s.cozy_sitting,
         sit_weight: weight,
@@ -535,7 +537,7 @@ pub fn render_cozy(s: &Session, exact: bool) -> CozyState {
 }
 
 pub fn stride_stop(s: &Session, exact: bool, index: i32) -> Option<stride.Stop> {
-    stride.resting(&s.trail, exact || s.tick == 0, f32(s.accumulator), index)
+    stride.resting(&s.trail, exact || s.tick == 0, f32(s.render_alpha), index)
 }
 
 // Continuous values share the position interpolation clock. Contacts and impulses
@@ -545,7 +547,7 @@ pub fn render_motion(s: &Session, exact: bool) -> PlayerMotion {
     at_tick := exact || s.tick == 0
     from := if at_tick { current } else { s.previous_motion }
     tick := if at_tick { s.tick } else { s.tick - 1 }
-    fraction := if at_tick { f64(0.0) } else { s.accumulator }
+    fraction := if at_tick { f64(0.0) } else { s.render_alpha }
     t := f32(fraction)
     // An impulse is instantaneous. Keep sampling the incoming trajectory until
     // the first sample at the tick that registered the impact or takeoff.
@@ -708,15 +710,12 @@ pub fn step(s: &mut Session, input: Input) {
     }
 }
 
-// The accumulator is in ticks. Preserve sub-tick time and a jump edge until a tick consumes it.
+// Preserve sub-tick time and a jump edge until a tick consumes it.
 pub fn advance(s: &mut Session, elapsed: f64, input: Input) -> i32 {
     if !elapsed.is_finite() || elapsed < 0.0 { return 0 }
     if input.jump { s.jump_pending = true }
-    ticks := elapsed * f64(TICK_RATE)
-    s.accumulator += if ticks > f64(MAX_CATCHUP) { f64(MAX_CATCHUP) } else { ticks }
-    steps := i32(s.accumulator + 0.000000001)
-    s.accumulator -= f64(steps)
-    if s.accumulator < 0.0 { s.accumulator = 0.0 }
+    steps := s.clock.advance(elapsed)
+    set_render_alpha(&mut s, s.clock.alpha())
     for _ in 0..steps {
         step(&mut s, Input { x: input.x, z: input.z, jump: false })
     }

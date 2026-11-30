@@ -1,8 +1,8 @@
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
 import play
-import scene
+import storm.scene
 import ..src.canopy
 import ..src.particles
 import ..src.play_view
@@ -35,7 +35,7 @@ fn visible_count(g: &scene.Graph, ids: &[]ecs.Entity) -> i32 {
 
     s.cloud_tick = 40
     s.tick = 40
-    s.accumulator = 0.5
+    play.set_render_alpha(&mut s, 0.5)
     s.last_cloud = 1
     particles.animate(&mut g, &fx, &s, false)
     assert(visible_count(&g, &fx.puffs) == 0)

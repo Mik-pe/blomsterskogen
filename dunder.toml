@@ -4,16 +4,9 @@ root = "src/main.ddr"
 test_root = "tests/suite.ddr"
 
 [dependencies]
-runtime = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-runtime", capabilities = ["filesystem", "stdio", "unsafe"] }
+storm = { git = "https://github.com/Mik-pe/storm.git", rev = "454f446d6536911264d67c8920de7c011f6e6210", subdir = "packages/storm", capabilities = ["filesystem", "stdio", "unsafe"] }
 mcp = { path = "packages/blomsterskogen-mcp", capabilities = ["stdio", "filesystem", "unsafe"] }
 play = { path = "packages/blomsterskogen-play", capabilities = ["filesystem"] }
-core = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-core" }
-gfx = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-gfx" }
-ecs = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-ecs" }
-scene = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-scene", capabilities = ["unsafe"] }
-input = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-input" }
-vulkan = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-vulkan", capabilities = ["unsafe", "filesystem", "stdio"], native_libs = ["c"] }
-gltf = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-gltf", capabilities = ["filesystem", "stdio"] }
-metal = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-metal", capabilities = ["unsafe", "stdio", "filesystem"], native_libs = ["c"] }
-ui = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-ui", capabilities = ["filesystem"] }
-text = { git = "https://github.com/Mik-pe/storm.git", rev = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05", subdir = "packages/storm-text", capabilities = ["filesystem"] }
+gfx = { git = "https://github.com/Mik-pe/storm.git", rev = "454f446d6536911264d67c8920de7c011f6e6210", subdir = "packages/storm-gfx" }
+vulkan = { git = "https://github.com/Mik-pe/storm.git", rev = "454f446d6536911264d67c8920de7c011f6e6210", subdir = "packages/storm-vulkan", capabilities = ["unsafe", "filesystem", "stdio"], native_libs = ["c", "android", "vulkan", "log"] }
+metal = { git = "https://github.com/Mik-pe/storm.git", rev = "454f446d6536911264d67c8920de7c011f6e6210", subdir = "packages/storm-metal", capabilities = ["unsafe", "stdio", "filesystem"], native_libs = ["c"] }

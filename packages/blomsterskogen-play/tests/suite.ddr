@@ -1,7 +1,7 @@
 capability filesystem
 
 import ..src.play as play
-import core
+import storm.math as core
 import std.json as json
 import sys
 

@@ -1,9 +1,9 @@
 // Cozy player ergonomics: ray-picked petting, click-to-walk on ground and clouds,
 // flower sniffing, jump buffering, camera presets & orbit/zoom, Vägvisare compass,
 // optional Strosa stroll mode, zone discovery, and Swedish whisper toasts.
-import core
+import storm.math as core
 import gfx
-import input
+import storm.input
 import play
 import std.math as math
 

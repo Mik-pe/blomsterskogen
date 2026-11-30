@@ -1,8 +1,8 @@
 // Imported parts share mesh data, with per-instance materials and optional local joints.
-import core
-import ecs
-import gltf
-import scene
+import storm.math as core
+import storm.ecs
+import storm.assets.gltf
+import storm.scene
 import std.json as json
 
 pub struct Joint { prefix: string, hinge: ecs.Entity, mount: ecs.Entity }

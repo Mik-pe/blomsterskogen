@@ -1,10 +1,10 @@
 // Particles have an authored lifetime in game ticks. Their transforms are sampled
 // from the event and time, so a captured tick and a paused tick render identically.
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
 import play
-import scene
+import storm.scene
 import std.math as _
 
 const TAU: f32 = 6.2831853

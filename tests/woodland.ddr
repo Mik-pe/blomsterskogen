@@ -1,8 +1,8 @@
 // Blomsterskogen's living parts, driven the way the app drives them: the
 // demo level, `play.step`, and `play_view.sync`. Every number here is a
 // bound the animation writes (its amplitude, its ceiling), not a sample.
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import play
 import ..src.play_view as view
 

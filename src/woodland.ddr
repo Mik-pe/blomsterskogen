@@ -6,13 +6,13 @@ import .fox_expression
 import .fox_animation
 import .model
 import .paw_contact
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
-import gltf
+import storm.assets.gltf
 import play
-import scene
-import scene.animation as anim
+import storm.scene
+import storm.scene.animation as anim
 import std.math as math
 
 struct Socket { hinge: ecs.Entity, pivot: core.Vec3 }

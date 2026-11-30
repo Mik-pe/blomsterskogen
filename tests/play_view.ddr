@@ -1,4 +1,4 @@
-import core
+import storm.math as core
 import gfx
 import play
 import ..src.cozy_control as cozy
@@ -30,12 +30,15 @@ import ..src.play_view as view
 @test fn a_full_level_of_spheres_fits_the_mesh_stream_in_two_passes() {
     mut level := play.empty("Sphere field")
     model := play.demo()
-    for _ in 0..play.MAX_ENTITIES { level.entities.push(model.entities[1].clone()) }
-    vertices := view.sphere_geometry(&level)
-    assert(vertices.len > 0 && vertices.len % (3 * gfx.VERTEX_FLOATS) == 0)
-    // One sphere's stream, once per entity, for both frames: no reallocation
-    // after the first frame of the largest level. Measured: 5 898 240 bytes.
-    assert(u64(vertices.len * 4 * 2 * level.entities.len) <= gfx.INITIAL_VERTEX_BYTES)
+    mut orb := model.entities[1].clone()
+    orb.role = .Prop
+    for _ in 0..play.MAX_ENTITIES { level.entities.push(orb.clone()) }
+    world := view.build(&play.start(&level)).unwrap()
+    owner := world.nodes[0]
+    for node in world.nodes { assert(world.graph.mesh_owner(node).index == owner.index) }
+    vertices := world.graph.mesh_vertices(owner)
+    assert(vertices.len == gfx.sphere(16, 6).len)
+    assert(u64(vertices.len) * 4 * 2 * u64(level.entities.len) <= gfx.INITIAL_VERTEX_BYTES)
 }
 
 @test fn picking_and_restarting_restore_the_same_flower_meshes() {

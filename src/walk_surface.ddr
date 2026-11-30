@@ -1,7 +1,7 @@
 // Cache the projection of walkable art once. Each contact reads the highest triangle beneath it.
-import core
+import storm.math as core
 import gfx
-import gltf
+import storm.assets.gltf
 
 struct Triangle {
     origin: core.Vec3, ab: core.Vec3, ac: core.Vec3, inverse: f32,

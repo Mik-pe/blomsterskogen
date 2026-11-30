@@ -1,9 +1,9 @@
-import core
-import ecs
+import storm.math as core
+import storm.ecs
 import gfx
-import gltf
+import storm.assets.gltf
 import play
-import scene
+import storm.scene
 import ..src.fox_animation as fox
 import ..src.model
 import ..src.paw_contact

@@ -1,7 +1,11 @@
-import runtime.args as args
+import storm.app.args
 
 pub fn flags() -> []args.Flag {
     mut list := args.flags()
+    list.push(args.Flag { name: "--play", args: "", text: "run the playable scene" })
+    list.push(args.Flag { name: "--scene", args: "FILE", text: "load a level from a scene file" })
+    list.push(args.Flag { name: "--watch", args: "", text: "with --scene: reload when the file is saved" })
+    list.push(args.Flag { name: "--mcp", args: "", text: "serve the agent's game tools on stdio" })
     list.push(args.Flag { name: "--mood", args: "NAME", text: "Blomsterskogen sky mood: cherry, golden or twilight" })
     list.push(args.Flag { name: "--cam", args: "MODE", text: "Blomsterskogen camera preset: close, normal or explore" })
     list.push(args.Flag { name: "--compass", args: "", text: "start Blomsterskogen with the Vägvisare compass on" })

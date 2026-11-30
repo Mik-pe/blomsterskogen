@@ -3,8 +3,8 @@ version = 1
 [[git]]
 url = "https://github.com/Mik-pe/storm.git"
 kind = "rev"
-reference = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05"
-commit = "d00a16ef1dfadf62b8fa18cf1aa6b1cedc615b05"
+reference = "454f446d6536911264d67c8920de7c011f6e6210"
+commit = "454f446d6536911264d67c8920de7c011f6e6210"
 
 [[git]]
 url = "https://github.com/Mik-pe/dunder-skrift.git"

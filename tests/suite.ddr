@@ -1,12 +1,12 @@
 capability filesystem, stdio
 
-import core
+import storm.math as core
 import gfx
 import play
 import std.fs as fs
 import std.text as textlib
 import sys
-import ..src.app as app
+import ..src.lighting
 import ..src.cozy_control as cozy_control
 import ..src.play_view as play_view
 import .cozy_control as _
@@ -59,10 +59,10 @@ import .woodland_ground as _
     mut twilight := cherry.clone()
     mut won_cherry := cherry.clone()
 
-    s_cherry := app.apply_blossom_mood(&mut cherry, cozy_control.SkyMood.CherryDay, false)
-    s_golden := app.apply_blossom_mood(&mut golden, cozy_control.SkyMood.GoldenHour, false)
-    s_twilight := app.apply_blossom_mood(&mut twilight, cozy_control.SkyMood.Twilight, false)
-    _ := app.apply_blossom_mood(&mut won_cherry, cozy_control.SkyMood.CherryDay, true)
+    s_cherry := lighting.apply_blossom_mood(&mut cherry, cozy_control.SkyMood.CherryDay, false)
+    s_golden := lighting.apply_blossom_mood(&mut golden, cozy_control.SkyMood.GoldenHour, false)
+    s_twilight := lighting.apply_blossom_mood(&mut twilight, cozy_control.SkyMood.Twilight, false)
+    _ := lighting.apply_blossom_mood(&mut won_cherry, cozy_control.SkyMood.CherryDay, true)
 
     assert((core.length(s_cherry) - 1.0).abs() < 0.001)
     assert((core.length(s_golden) - 1.0).abs() < 0.001)

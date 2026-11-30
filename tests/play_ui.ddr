@@ -1,7 +1,9 @@
-import text
-import ui
-import ui.widgets as widgets
-import runtime.controls as transport
+import gfx
+import storm.text
+import storm.ui
+import storm.ui.widgets
+import storm.app as transport
+import ..src.app
 import ..src.play_ui as hud
 
 fn default_cozy_info() -> hud.CozyHudInfo {
@@ -27,6 +29,27 @@ fn default_cozy_info() -> hud.CozyHudInfo {
     }
 }
 
+@test fn woodland_jump_survives_a_display_frame_without_a_fixed_tick() {
+    mut game := app.load(&[]).unwrap()
+    mut frame := gfx.Frame { closed: false, width: 1280, height: 800, scale: 1.0,
+        time: 0.0, resized: false, input: gfx.Input::empty() }
+    for _ in 0..60 {
+        if game.session.bodies[game.session.player].grounded { break }
+        game.fixed_update(&frame.input)
+    }
+    assert(game.session.bodies[game.session.player].grounded)
+    tick := game.session.tick
+    frame.input.pressed = gfx.key_bit(.Space)
+    game.sample(&frame, 1.0 / 240.0, false)
+    frame.input.pressed = 0
+    game.sample(&frame, 1.0 / 240.0, false)
+    assert(game.session.tick == tick)
+    game.fixed_update(&frame.input)
+    assert(game.session.motion.takeoff_tick == tick + 1)
+    game.fixed_update(&frame.input)
+    assert(!game.cozy_input.jump && game.session.motion.takeoff_tick == tick + 1)
+}
+
 @test fn woodland_transport_tracks_pause_and_win_in_each_layout() {
     mut c := ui.Canvas::new()
     atlas := text.Atlas::new(16, 16)
@@ -41,12 +64,12 @@ fn default_cozy_info() -> hud.CozyHudInfo {
             for i in 0..5 {
                 xy := [[x + 32, y + 20], [x + 97, y + 20], [x + 32, y + 55], [x + 97, y + 55], [130, 190]]
                 p := widgets.Pointer::at(f32(xy[i][0]), f32(xy[i][1]), true, true)
-                mut s := widgets.State::new()
+                mut s := hud.Buttons::new()
                 c.clear()
                 chosen := hud.woodland(&mut s, &mut c, &atlas, &p, f32(width), 500.0,
                     "Blomsterskogen", if won { 10 } else { 2 }, 10, if bonus { 5 } else { 1 }, 5, paused, won)
                 left := if won { transport.Action.Restart } else if paused { transport.Action.Step } else { transport.Action.Idle }
-                expected := [if won { transport.Action.TogglePause } else { transport.Action.Restart }, .TogglePause, left, left, .Idle]
+                expected := [if won { transport.Action.TogglePause } else { transport.Action.Restart }, .TogglePause, left.clone(), left, .Idle]
                 assert(chosen == expected[i])
             }
         }
@@ -58,7 +81,7 @@ fn default_cozy_info() -> hud.CozyHudInfo {
     mut atlas := text.Atlas::new(512, 512)
     assert(atlas.add_text(&face, "Buketten är klar!Klar0123456789/Spela igenPausaBörja om"))
     mut c := ui.Canvas::new()
-    mut controls := widgets.State::new()
+    mut controls := hud.Buttons::new()
     p := widgets.Pointer::at(-1.0, -1.0, false, false)
     _ := hud.woodland(&mut controls, &mut c, &atlas, &p, 240.0, 145.0, "Blomsterskogen", 5, 5, 1, 3, false, true)
     mut cream_card := false
@@ -89,7 +112,7 @@ fn cozy_atlas() -> text.Atlas {
 @test fn woodland_dynamic_pips_and_hint_fit_cleanly_for_any_flower_count() {
     atlas := cozy_atlas()
     mut c := ui.Canvas::new()
-    mut s := widgets.State::new()
+    mut s := hud.Buttons::new()
     p := widgets.Pointer::at(-1.0, -1.0, false, false)
 
     widths: [f32; 4] = [380.0, 430.0, 600.0, 1280.0]
@@ -152,7 +175,7 @@ fn cozy_atlas() -> text.Atlas {
 @test fn woodland_cozy_buttons_and_alternativ_toggle_work_without_overlap() {
     atlas := cozy_atlas()
     mut c := ui.Canvas::new()
-    mut controls := widgets.State::new()
+    mut controls := hud.Buttons::new()
 
     // With cam_adjusted == false, bar at 1280x800 has width 286: [976..1262], y = [746..782].
     // Sit: [981..1071], Mys: [1076..1148], Alternativ: [1153..1257].
@@ -223,7 +246,7 @@ fn cozy_atlas() -> text.Atlas {
 @test fn alternativ_floating_card_emits_every_option_and_captures_pointer() {
     atlas := cozy_atlas()
     mut c := ui.Canvas::new()
-    mut controls := widgets.State::new()
+    mut controls := hud.Buttons::new()
 
     // On 1280x800, Alternativ card is [936..1262], y = [518..736], inner x = 948, inner w = 302.
     mut open_info := default_cozy_info()
@@ -284,7 +307,7 @@ fn cozy_atlas() -> text.Atlas {
 @test fn woodland_cozy_toast_compass_and_hover_pill_fit_within_bounds() {
     atlas := cozy_atlas()
     mut c := ui.Canvas::new()
-    mut controls := widgets.State::new()
+    mut controls := hud.Buttons::new()
     p := widgets.Pointer::at(-1.0, -1.0, false, false)
 
     // Faded toast (alpha <= 0.02) draws nothing beyond cozy bar.

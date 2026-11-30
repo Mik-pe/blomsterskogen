@@ -2,24 +2,37 @@
 capability stdio
 
 import .app
-import runtime
-import runtime.args as args
-import runtime.watch as watch
+import storm.app as runtime
+import storm.app.args as args
+import storm.app.watch as watch
 import .options
+import gfx
 import mcp
 import play
 import metal
 import vulkan
 import sys
 
-fn preview(session: &play.Session, path: string) -> Result<(), string> {
+fn render_preview<B: gfx.Backend>(open: fn(string, i32, i32) -> Result<B, string>, session: &play.Session, path: string) -> Result<(), string> {
     argv: []string = []
     project := app.project(session.clone(), watch.new("", ""), &argv)?
-    if target_is("macos") { return runtime.run<metal.Renderer, app.Game>(metal.open_preview, "Blomsterskogen", &argv, move project, .Preview, path) }
-    else { return runtime.run<vulkan.Window, app.Game>(vulkan.open_preview, "Blomsterskogen", &argv, move project, .Preview, path) }
+    runtime.run<B, app.Game>(open, "Blomsterskogen", &argv, move project, app.lifecycle<B>(), .Preview, path)
+}
+
+fn preview(session: &play.Session, path: string) -> Result<(), string> {
+    if target_is("macos") { return render_preview<metal.Renderer>(metal.open_preview, session, path) }
+    if target_is("linux") { return render_preview<vulkan.Window>(vulkan.open_preview, session, path) }
+    .Err("this target has no configured Blomsterskogen graphics backend")
 }
 
 fn main() -> i32 {
+    if target_is("macos") { return desktop<metal.Renderer>(metal.open, metal.open_preview) }
+    if target_is("linux") { return desktop<vulkan.Window>(vulkan.open, vulkan.open_preview) }
+    1
+}
+
+fn desktop<B: gfx.Backend>(open_window: fn(string, i32, i32) -> Result<B, string>,
+    open_preview: fn(string, i32, i32) -> Result<B, string>) -> i32 {
     argv := args.from_process()
     flags := options.flags()
     if args.flag(&argv, "--help") || args.flag(&argv, "-h") {
@@ -40,13 +53,8 @@ fn main() -> i32 {
         .Ok(p) => p, .Err(message) => { _ := sys.eprint(message); return 1 },
     }
     shot := args.value(&argv, "--capture")
-    result := if target_is("macos") {
-        open := if capture { metal.open_preview } else { metal.open }
-        runtime.run<metal.Renderer, app.Game>(open, "Blomsterskogen", &argv, move project, .Game, shot)
-    } else {
-        open := if capture { vulkan.open_preview } else { vulkan.open }
-        runtime.run<vulkan.Window, app.Game>(open, "Blomsterskogen", &argv, move project, .Game, shot)
-    }
+    open := if capture { open_preview } else { open_window }
+    result := runtime.run<B, app.Game>(open, "Blomsterskogen", &argv, move project, app.lifecycle<B>(), .Game, shot)
     match result {
         .Ok => 0,
         .Err(message) => { _ := sys.eprint("blomsterskogen: " + message); 1 },

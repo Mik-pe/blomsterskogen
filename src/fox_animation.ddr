@@ -1,7 +1,7 @@
 // Vallmo's local animation. Cycles are sampled in stride lengths and action clips in seconds.
-import core
+import storm.math as core
 import play
-import scene.animation as anim
+import storm.scene.animation as anim
 import std.math as math
 
 pub struct Clips {

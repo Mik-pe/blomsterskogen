@@ -1,6 +1,6 @@
-import core
+import storm.math as core
 import gfx
-import input
+import storm.input
 import play
 import std.math as _
 import ..src.cozy_control as cozy

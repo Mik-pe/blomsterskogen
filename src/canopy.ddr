@@ -4,12 +4,12 @@ import .art_asset
 import .model
 import .particles
 import .walk_surface
-import core
-import ecs
-import gltf
+import storm.math as core
+import storm.ecs
+import storm.assets.gltf
 import play
-import scene
-import scene.animation as anim
+import storm.scene
+import storm.scene.animation as anim
 import std.math as _
 
 const REBOUND_SECONDS: f32 = 0.62
