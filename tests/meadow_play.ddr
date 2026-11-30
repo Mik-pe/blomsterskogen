@@ -1,0 +1,145 @@
+import storm.math as core
+import play
+import ..src.art_asset
+import ..src.meadow_play
+import ..src.meadow_view
+import ..src.play_view
+import ..src.walk_surface
+import ..src.woodland_ground
+
+fn distance(a: core.Vec3, b: core.Vec3) -> f32 {
+    dx := a.x - b.x
+    dz := a.z - b.z
+    (dx * dx + dz * dz).sqrt()
+}
+
+fn position(s: &play.Session) -> core.Vec3 { s.bodies[s.player].position }
+
+@test fn the_four_visible_flowers_can_each_be_picked_with_one_generous_tap() {
+    mut meadow := meadow_play.prepare().unwrap()
+    mut s := play.start(&meadow.level)
+    assert(s.total_flowers == 4 && !s.has_goal)
+    for item in &meadow.level.entities {
+        assert(item.role != .Cloud && item.role != .BoostCloud && item.role != .SuperButterfly)
+    }
+    mut picked := 0
+    for i in 0..s.scene.entities.len {
+        if s.scene.entities[i].role != .Flower { continue }
+        flower := s.scene.entities[i].position
+        if picked == 0 { assert(distance(position(&s), flower) < 1.7) }
+        // A tap on the ground next to the bloom still selects it.
+        p := core.add(flower, core.vec3(0.72, 0.0, 0.0))
+        meadow_play.tap(&mut meadow.control, &s, p)
+        marker := meadow_play.marker(&meadow.control).unwrap()
+        assert(distance(marker.position, flower) < 0.02 && marker.age == 0.0)
+        for _ in 0..330 { meadow_play.step(&mut meadow.control, &mut s) }
+        picked += 1
+        assert(s.collected[i] && s.flowers == picked)
+        assert(s.last_flower == i && s.picked_tick > 0)
+        assert(distance(position(&s), flower) <= 0.11)
+        assert(meadow_play.marker(&meadow.control).is_none())
+    }
+    assert(s.won)
+}
+
+@test fn a_new_destination_replaces_the_old_one_and_an_invalid_tap_stops_the_fox() {
+    mut meadow := meadow_play.prepare().unwrap()
+    mut s := play.start(&meadow.level)
+    meadow_play.tap(&mut meadow.control, &s, core.vec3(-1.45, 0.0, 2.36))
+    for _ in 0..7 { meadow_play.step(&mut meadow.control, &mut s) }
+    first := position(&s)
+    assert(first.x < -0.2 && s.flowers == 0)
+    meadow_play.tap(&mut meadow.control, &s, core.vec3(1.75, 0.0, 0.94))
+    meadow_play.step(&mut meadow.control, &mut s)
+    assert(position(&s).x > first.x)
+    meadow_play.tap(&mut meadow.control, &s, core.vec3(100.0, 0.0, 100.0))
+    before := position(&s)
+    for _ in 0..45 { meadow_play.step(&mut meadow.control, &mut s) }
+    assert(distance(position(&s), before) < 0.0001 && s.flowers == 0)
+    assert(meadow_play.marker(&meadow.control).is_none())
+}
+
+@test fn vallmo_walks_around_a_trunk_and_crosses_the_brook_on_dry_terrain() {
+    mut meadow := meadow_play.prepare().unwrap()
+    mut s := play.start(&meadow.level)
+    start := position(&s)
+    west := core.vec3(-6.15, 0.0, 5.10)
+    meadow_play.tap(&mut meadow.control, &s, west)
+    mut detour := false
+    for _ in 0..390 {
+        meadow_play.step(&mut meadow.control, &mut s)
+        p := position(&s)
+        off_line := ((west.x - start.x) * (p.z - start.z) - (west.z - start.z) * (p.x - start.x)).abs()
+        if off_line / distance(start, west) > 0.30 { detour = true }
+    }
+    assert(detour && distance(position(&s), west) < 0.15)
+
+    art := art_asset.load("glade").unwrap()
+    ground := woodland_ground.build(&art)
+    brook := walk_surface.build(&art, &["Brook | water"])
+    north := core.vec3(-2.40, 0.0, -8.40)
+    meadow_play.tap(&mut meadow.control, &s, north)
+    for _ in 0..720 {
+        meadow_play.step(&mut meadow.control, &mut s)
+        p := position(&s)
+        water := walk_surface.top(&brook, p.x, p.z)
+        if water.is_some() {
+            height := woodland_ground.meadow_height(&ground, p.x, p.z).unwrap()
+            assert(height > water.unwrap() + 0.02)
+        }
+    }
+    assert(distance(position(&s), north) < 0.15)
+    assert(meadow_play.marker(&meadow.control).is_none())
+}
+
+fn pick_projected(control: &mut meadow_play.Control, s: &mut play.Session, view: &play_view.View,
+    size: [f32; 2], index: i32) {
+    area := play_view.framing(view, s, true)
+    camera := meadow_view.camera(&area, size[0] / size[1])
+    projection := meadow_view.Projection::new(&camera, size[0], size[1])
+    point := s.scene.entities[index].position
+    spot := projection.project(point).unwrap()
+    // The nearest flower's guide is 18 points above the centre. All four
+    // flowers have enough space for a generous hit region around their art.
+    for (dx, dy) in [(0.0, 0.0), (-24.0, 0.0), (24.0, 0.0), (0.0, -18.0), (0.0, 24.0)] {
+        hit := meadow_view.tap(&projection, s, spot.x + f32(dx), spot.y + f32(dy))
+        match hit {
+            .Some(.Flower(i)) => {
+                if i != index { panic(f"flower {index} aliases {i} at {size[0]}×{size[1]} with offset {dx},{dy}") }
+            },
+            _ => { panic(f"flower {index} missed at {spot.x},{spot.y} on {size[0]}×{size[1]} with offset {dx},{dy}") },
+        }
+    }
+    count := s.flowers
+    meadow_play.tap(&mut control, s, point)
+    for _ in 0..170 { meadow_play.step(&mut control, &mut s) }
+    assert(s.collected[index] && s.flowers == count + 1)
+}
+
+@test fn all_flower_orders_are_selectable_and_pick_one_at_a_time_in_either_orientation() {
+    mut meadow := meadow_play.prepare().unwrap()
+    first := play.start(&meadow.level)
+    view := play_view.build(&first).unwrap()
+    mut flowers: []i32 = []
+    for i in 0..first.scene.entities.len {
+        if first.scene.entities[i].role == .Flower { flowers.push(i) }
+    }
+    assert(flowers.len == 4)
+    sizes: [[f32; 2]; 2] = [[320.0, 740.0], [800.0, 360.0]]
+    for size in sizes {
+        for a in 0..4 {
+            for b in 0..4 {
+                if b == a { continue }
+                for c in 0..4 {
+                    if c == a || c == b { continue }
+                    mut s := play.start(&meadow.level)
+                    meadow_play.cancel(&mut meadow.control)
+                    for slot in [a, b, c, 6 - a - b - c] {
+                        pick_projected(&mut meadow.control, &mut s, &view, size, flowers[slot])
+                    }
+                    assert(s.won && s.flowers == 4)
+                }
+            }
+        }
+    }
+}

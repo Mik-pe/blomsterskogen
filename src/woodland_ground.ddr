@@ -20,6 +20,10 @@ pub fn build(glade: &gltf.Asset) -> Ground {
     }
 }
 
+pub fn meadow_height(ground: &Ground, x: f32, z: f32) -> Option<f32> {
+    walk_surface.top(&ground.meadow, x, z)
+}
+
 enum Kind { Plain, Meadow, Cloud, Boost }
 pub struct Probe {
     kind: Kind, x: f32, z: f32, inv_x: f32, inv_z: f32, offset: f32, scale: f32, fallback: f32, ceiling: f32,

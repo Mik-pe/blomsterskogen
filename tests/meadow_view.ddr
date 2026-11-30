@@ -1,0 +1,122 @@
+import play
+import storm.math as core
+import storm.ui
+import ..src.meadow_play
+import ..src.meadow_view as meadow
+import ..src.play_view
+
+fn starting_area() -> play_view.Framing {
+    play_view.Framing { center: core.vec3(0.0, 0.88, 1.35), extent: core.vec3(6.0, 2.5, 5.0), forest: true, climb: 0.0 }
+}
+
+@test fn ground_touch_round_trips_render_projection_in_both_orientations() {
+    empty := play.start(&play.empty("Projection"))
+    for (width, height) in [(360.0, 800.0), (800.0, 360.0)] {
+        mut camera := meadow.camera(&starting_area(), f32(width / height))
+        camera.roll = 0.14
+        view := meadow.Projection::new(&camera, f32(width), f32(height))
+        expected := core.vec3(1.4, 0.0, 1.8)
+        p := view.project(expected).unwrap()
+        match meadow.tap(&view, &empty, p.x, p.y) {
+            .Some(.Ground(at)) => { assert(core.length(core.sub(at, expected)) < 0.0001) },
+            _ => { assert(false) },
+        }
+        assert(meadow.tap(&view, &empty, -1.0, p.y).is_none())
+    }
+}
+
+@test fn first_flower_stays_visible_and_easy_to_tap_in_portrait_and_landscape() {
+    mut session := play.start(&play.demo())
+    for (width, height) in [(320.0, 740.0), (800.0, 360.0)] {
+        camera := meadow.camera(&starting_area(), f32(width / height))
+        view := meadow.Projection::new(&camera, f32(width), f32(height))
+        p := view.project(session.scene.entities[2].position).unwrap()
+        assert(p.x > 38.0 && p.x < f32(width) - 38.0 && p.y > 64.0 && p.y < f32(height) - 38.0)
+        for (dx, dy) in [(0.0, 0.0), (24.0, 15.0), (-16.0, -23.0)] {
+            match meadow.tap(&view, &session, p.x + f32(dx), p.y + f32(dy)) {
+                .Some(.Flower(index)) => { assert(index == 2) },
+                _ => { assert(false) },
+            }
+        }
+        session.collected[2] = true
+        match meadow.tap(&view, &session, p.x, p.y) {
+            .Some(.Flower(index)) => { assert(index != 2) },
+            _ => {},
+        }
+        session.collected[2] = false
+    }
+}
+
+@test fn every_mobile_flower_is_visible_and_selectable_in_the_starting_frame() {
+    setup := meadow_play.prepare().unwrap()
+    session := play.start(&setup.level)
+    assert(session.total_flowers == 4)
+    for (width, height) in [(320.0, 740.0), (800.0, 360.0)] {
+        camera := meadow.camera(&starting_area(), f32(width / height))
+        view := meadow.Projection::new(&camera, f32(width), f32(height))
+        mut seen := 0
+        for i in 0..session.scene.entities.len {
+            flower := &session.scene.entities[i]
+            if flower.role != .Flower { continue }
+            p := view.project(flower.position).unwrap()
+            assert(p.x > 20.0 && p.x < f32(width) - 20.0 && p.y > 60.0 && p.y < f32(height) - 20.0)
+            match meadow.tap(&view, &session, p.x, p.y) {
+                .Some(.Flower(index)) => { assert(index == i); seen += 1 },
+                _ => { assert(false) },
+            }
+        }
+        assert(seen == session.total_flowers)
+    }
+}
+
+@test fn tapping_the_progress_badge_never_creates_a_walk_target() {
+    setup := meadow_play.prepare().unwrap()
+    mut session := play.start(&setup.level)
+    for (width, height) in [(360.0, 800.0), (800.0, 360.0)] {
+        camera := meadow.camera(&starting_area(), f32(width / height))
+        view := meadow.Projection::new(&camera, f32(width), f32(height))
+        x := f32(width) * 0.5
+        for won in [false, true] {
+            session.won = won
+            for (dx, y) in [(0.0, 17.0), (-45.0, 32.0), (45.0, 32.0), (0.0, 47.0)] {
+                assert(meadow.tap(&view, &session, x + f32(dx), f32(y)).is_none())
+            }
+            match meadow.tap(&view, &session, x + 46.0, 47.0) {
+                .Some(.Ground(_)) => {},
+                _ => { assert(false) },
+            }
+        }
+    }
+}
+
+@test fn finished_bouquet_replay_uses_the_same_large_control_in_both_orientations() {
+    mut session := play.start(&play.demo())
+    mut canvas := ui.Canvas::new()
+    cue := meadow.Cue { target: .None, age: 0.0 }
+    for (width, height) in [(360.0, 800.0), (800.0, 360.0)] {
+        camera := meadow.camera(&starting_area(), f32(width / height))
+        view := meadow.Projection::new(&camera, f32(width), f32(height))
+        center_x := f32(width) * 0.5
+        center_y := f32(height) - 60.0
+        session.won = false
+        match meadow.tap(&view, &session, center_x, center_y) {
+            .Some(.NewBouquet) => { assert(false) },
+            _ => {},
+        }
+        canvas.clear()
+        meadow.draw_hud(&mut canvas, &view, &session, &cue)
+        before := canvas.vertices().len
+        session.won = true
+        match meadow.tap(&view, &session, center_x + 30.0, center_y) {
+            .Some(.NewBouquet) => {},
+            _ => { assert(false) },
+        }
+        match meadow.tap(&view, &session, center_x + 37.0, center_y) {
+            .Some(.NewBouquet) => { assert(false) },
+            _ => {},
+        }
+        canvas.clear()
+        meadow.draw_hud(&mut canvas, &view, &session, &cue)
+        assert(canvas.vertices().len > before)
+    }
+}
