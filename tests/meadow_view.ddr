@@ -316,6 +316,16 @@ fn starting_area() -> play_view.Framing {
                     _ => { panic(f"missed cloud {n} at {x},{y} on {width}x{height}") },
                 }
             }
+            if n == 1 {
+                for target in &targets {
+                    if target.kind != .Bird { continue }
+                    pip := view.project(target.center).unwrap()
+                    match meadow.tap(&view, &session, pip.x, pip.y) {
+                        .Some(.Friend(.Bird)) => {},
+                        _ => { panic(f"cloud intercepted Pip at {pip.x},{pip.y} on {width}x{height}") },
+                    }
+                }
+            }
             if n == 0 {
                 for i in 0..session.scene.entities.len {
                     flower := &session.scene.entities[i]

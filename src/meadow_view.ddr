@@ -124,7 +124,9 @@ fn projected_cloud(view: &Projection, index: i32, world: &core.Mat4) -> Option<C
     .Some(CloudTarget { index: index, center: center, radius_x: (right - left) * 0.5, radius_y: (bottom - top) * 0.5, depth: view.depth(at) })
 }
 
-fn cloud_at(view: &Projection, x: f32, y: f32) -> Option<i32> {
+enum CloudHit { Surface(i32), Nearby(i32) }
+
+fn cloud_at(view: &Projection, x: f32, y: f32) -> Option<CloudHit> {
     mut painted := -1
     mut forgiving := -1
     mut nearest_depth: f32 = 1.0e20
@@ -146,8 +148,8 @@ fn cloud_at(view: &Projection, x: f32, y: f32) -> Option<i32> {
             forgiving = cloud.index
         }
     }
-    if painted >= 0 { return .Some(painted) }
-    if forgiving >= 0 { return .Some(forgiving) }
+    if painted >= 0 { return .Some(.Surface(painted)) }
+    if forgiving >= 0 { return .Some(.Nearby(forgiving)) }
     .None
 }
 
@@ -194,7 +196,9 @@ const REPLAY_SIZE: f32 = 72.0
 const REPLAY_INSET: f32 = 24.0
 const MYS_RADIUS: f32 = 37.0
 const BLOOM_TOUCH: f32 = 34.0
+const BLOOM_CORE: f32 = 16.0
 const FOX_TOUCH: f32 = 28.0
+const FOX_CORE: f32 = 20.0
 const FRIEND_TOUCH: f32 = 36.0
 const HEDGEHOG_TOUCH: f32 = 48.0
 const PART_TOUCH: f32 = 12.0
@@ -228,15 +232,15 @@ fn mys_center(view: &Projection) -> ScreenPoint {
     ScreenPoint { x: x, y: y }
 }
 
-struct Contact { tap: Tap, offset_sq: f32 }
+struct Contact { tap: Tap, offset_sq: f32, core: bool }
 
-fn register_contact(best: &mut Option<Contact>, tap: Tap, offset_sq: f32, reach: f32) {
+fn register_contact(best: &mut Option<Contact>, tap: Tap, offset_sq: f32, reach: f32, core_radius: f32) {
     if offset_sq > reach * reach { return }
     match &best {
         .Some(old) => { if old.offset_sq <= offset_sq { return } },
         .None => {},
     }
-    best = .Some(Contact { tap: tap, offset_sq: offset_sq })
+    best = .Some(Contact { tap: tap, offset_sq: offset_sq, core: offset_sq <= core_radius * core_radius })
 }
 
 pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<Tap> {
@@ -259,7 +263,7 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
         if flower.role != .Flower || session.collected[i] { continue }
         match view.visible(flower.position) {
             .Some(center) => {
-                register_contact(&mut selected, .Flower(i), distance_sq(&center, x, y), BLOOM_TOUCH)
+                register_contact(&mut selected, .Flower(i), distance_sq(&center, x, y), BLOOM_TOUCH, BLOOM_CORE)
             },
             .None => {},
         }
@@ -268,7 +272,7 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
         .Some(at) => {
             match view.visible(at) {
                 .Some(center) => {
-                    register_contact(&mut selected, .Fox, distance_sq(&center, x, y), FOX_TOUCH)
+                    register_contact(&mut selected, .Fox, distance_sq(&center, x, y), FOX_TOUCH, FOX_CORE)
                 },
                 .None => {},
             }
@@ -280,12 +284,12 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
             .Some(friend) => {
                 radius := if friend.kind == .Hedgehog { HEDGEHOG_TOUCH } else { FRIEND_TOUCH }
                 match &friend.center {
-                    .Some(center) => { register_contact(&mut selected, .Friend(friend.kind), distance_sq(&center, x, y), radius) },
+                    .Some(center) => { register_contact(&mut selected, .Friend(friend.kind), distance_sq(&center, x, y), radius, radius * 0.62) },
                     .None => {},
                 }
                 for detail in &friend.details {
                     match detail {
-                        .Some(at) => { register_contact(&mut selected, .Friend(friend.kind), distance_sq(&at, x, y), PART_TOUCH) },
+                        .Some(at) => { register_contact(&mut selected, .Friend(friend.kind), distance_sq(&at, x, y), PART_TOUCH, PART_TOUCH) },
                         .None => {},
                     }
                 }
@@ -293,12 +297,21 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
             .None => {},
         }
     }
+    cloud := cloud_at(view, x, y)
     match selected {
-        .Some(contact) => { return .Some(contact.tap) },
+        .Some(contact) => {
+            // Let the cloud's projected surface beat forgiving margins around other objects.
+            match cloud {
+                .Some(.Surface(index)) => { if !contact.core { return .Some(.Cloud(index)) } },
+                _ => {},
+            }
+            return .Some(contact.tap)
+        },
         .None => {},
     }
-    match cloud_at(view, x, y) {
-        .Some(index) => { return .Some(.Cloud(index)) },
+    match cloud {
+        .Some(.Surface(index)) => { return .Some(.Cloud(index)) },
+        .Some(.Nearby(index)) => { return .Some(.Cloud(index)) },
         .None => {},
     }
 
