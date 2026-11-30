@@ -1,0 +1,116 @@
+import gfx
+import play
+import storm.app as runtime
+import storm.assets
+import storm.math as core
+import storm.scene
+import storm.text
+import storm.ui
+import .lighting
+import .meadow_play
+import .meadow_view
+import .play_view
+
+pub struct Game {
+    session: play.Session,
+    view: play_view.View,
+    walk: meadow_play.Control,
+    projection: Option<meadow_view.Projection>,
+    geometry: []gfx.GeometryHandle,
+    environment: gfx.Sky,
+}
+
+pub fn project() -> Result<Game, string> {
+    mut setup := meadow_play.prepare()?
+    session := play.start(&setup.level)
+    view := play_view.build(&session)?
+    .Ok(Game { session: move session, view: move view, walk: move setup.control, projection: .None, geometry: [], environment: lighting.environment() })
+}
+
+fn attach<B: gfx.Device>(game: &mut Game, device: &mut B, _argv: &[]string, _size: &gfx.FrameSize) -> Result<(), string> {
+    game.geometry = assets.retain_scene_geometry(&mut device, &mut game.view.graph)?
+    .Ok
+}
+
+fn release<B: gfx.Device>(game: &mut Game, device: &mut B) {
+    for handle in replace(&mut game.geometry, []) { device.free_geometry(handle) }
+    game.projection = .None
+}
+
+pub fn lifecycle<B: gfx.Device>() -> runtime.ProjectLifecycle<B, Game> {
+    mut hooks := runtime.ProjectLifecycle<B, Game>::new()
+    hooks.setup = .Some(attach < B >)
+    hooks.release = .Some(release < B >)
+    hooks
+}
+
+impl runtime.Project for Game {
+    fn graph(&self) -> &scene.Graph from self { &self.view.graph }
+
+    fn sample(&mut self, frame: &gfx.Frame, dt: f64, paused: bool) {
+        if paused || !frame.input.button_hit(.Left) { return }
+        match &self.projection {
+            .Some(projection) => {
+                if projection.width != f32(frame.width) || projection.height != f32(frame.height) { return }
+                match meadow_view.tap(projection, &self.session, frame.input.mouse.x, frame.input.mouse.y) {
+                    .Some(.Flower(index)) => meadow_play.tap(&mut self.walk, &self.session, play.position(&self.session, index)),
+                    .Some(.Ground(point)) => meadow_play.tap(&mut self.walk, &self.session, point),
+                    .Some(.Fox) => { meadow_play.cancel(&mut self.walk); play.pet(&mut self.session) },
+                    .Some(.NewBouquet) => { self.restart() },
+                    .None => {},
+                }
+            },
+            .None => {},
+        }
+    }
+
+    fn suspend(&mut self) { self.projection = .None }
+
+    fn fixed_update(&mut self, input: &gfx.Input) {
+        meadow_play.step(&mut self.walk, &mut self.session)
+    }
+
+    fn restart(&mut self) {
+        meadow_play.cancel(&mut self.walk)
+        self.session = play.start(&self.session.scene)
+    }
+
+    fn output(&mut self, frame: &gfx.Frame, alpha: f32) -> runtime.Output {
+        play.set_render_alpha(&mut self.session, alpha)
+        exact := alpha >= 1.0
+        play_view.sync(&mut self.view, &self.session, exact)
+        area := play_view.framing(&self.view, &self.session, exact)
+        width := f32(frame.width)
+        height := f32(frame.height)
+        aspect := width / height
+        camera := meadow_view.camera(&area, aspect)
+        self.projection = .Some(meadow_view.Projection::new(&camera, width, height))
+        mut sky := self.environment.clone()
+        sun := lighting.apply_blossom_mood(&mut sky, .CherryDay, self.session.won)
+        radius := play_view.shadow_radius(&area, 1.0, 1.0)
+        sky.light_vp = runtime.shadow_view(sun, area.center, radius).m
+        sky.light_dir_c = [sun.x, sun.y, sun.z, core.dot(area.center, sun) + radius * 1.6]
+        mut result := runtime.Output::new(&camera, aspect, move sky)
+        result.view.mesh = play_view.mesh_view(&self.view, &self.session, camera.position)
+        result.shadows = true
+        result.finish = gfx.PostProcess { antialias: true, strength: 1.0 }
+        result.environment = .Some(self.environment.clone())
+        result
+    }
+
+    fn hud(&self) -> runtime.Hud { .Graphics }
+
+    fn draw_hud(&mut self, canvas: &mut ui.Canvas, atlas: &text.Atlas, frame: &runtime.HudFrame) -> runtime.Action {
+        match &self.projection {
+            .Some(projection) => {
+                cue := match meadow_play.marker(&self.walk) {
+                    .Some(marker) => meadow_view.Cue { target: .Some(marker.position), age: marker.age },
+                    .None => meadow_view.Cue { target: .None, age: 0.0 },
+                }
+                meadow_view.draw_hud(&mut canvas, projection, &self.session, &cue)
+            },
+            .None => {},
+        }
+        .Idle
+    }
+}

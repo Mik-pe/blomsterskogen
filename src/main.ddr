@@ -1,9 +1,11 @@
 // The composition root selects a graphics backend for both the window and agent previews.
-capability stdio
+capability stdio, unsafe
 
 import .app
+import .meadow
 import storm.app as runtime
 import storm.app.args as args
+import storm.app.mobile
 import storm.app.watch as watch
 import .options
 import gfx
@@ -11,6 +13,7 @@ import mcp
 import play
 import metal
 import vulkan
+import vulkan.android
 import sys
 
 fn render_preview<B: gfx.Backend>(open: fn(string, i32, i32) -> Result<B, string>, session: &play.Session, path: string) -> Result<(), string> {
@@ -23,6 +26,24 @@ fn preview(session: &play.Session, path: string) -> Result<(), string> {
     if target_is("macos") { return render_preview<metal.Renderer>(metal.open_preview, session, path) }
     if target_is("linux") { return render_preview<vulkan.Window>(vulkan.open_preview, session, path) }
     .Err("this target has no configured Blomsterskogen graphics backend")
+}
+
+@export("ANativeActivity_onCreate")
+extern "C" fn android_activity(activity: ptr, _saved_state: ptr, _saved_size: usize) {
+    if target_is("android") {
+        unsafe {
+            match start_android(activity) {
+                .Ok => {},
+                .Err(message) => { android.fail(activity, message) },
+            }
+        }
+    }
+}
+
+unsafe fn start_android(activity: ptr) -> Result<(), string> {
+    project := meadow.project()?
+    player := mobile.player<vulkan.Window, meadow.Game>(move project, meadow.lifecycle<vulkan.Window>())
+    android.install_game(activity, move player, mobile.callbacks<vulkan.Window, meadow.Game>())
 }
 
 fn main() -> i32 {

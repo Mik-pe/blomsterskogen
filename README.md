@@ -1,10 +1,23 @@
 # Blomsterskogen
 
-Hjälp den lilla räven Vallmo att plocka tio blommor i körsbärsgläntan. Ovanför stigen väntar tolv moln och fem bonusfjärilar. Spelet byggs med [Storm](https://github.com/Mik-pe/storm).
+Hjälp den lilla räven Vallmo att plocka en bukett i körsbärsgläntan. På Android leker ni genom att peka. På datorn finns tio blommor, tolv moln och fem bonusfjärilar. Spelet byggs med [Storm](https://github.com/Mik-pe/storm).
 
 ![Vallmo i körsbärsgläntan](docs/blomsterskogen.png)
 
-## Spela
+## Spela på Android
+
+Peka på en blomma så går Vallmo dit och plockar den. Peka på marken för att välja en ny väg eller på Vallmo för att klappa henne. Fyra blommor blir en bukett. Då dyker en stor blomknapp upp för den som vill plocka en till. Det går att stå kvar och leka i sin egen takt.
+
+Spelet kräver Android 8.0 eller senare på en ARM64-enhet med Vulkan. För att bygga APK:n, lägg Blomsterskogen, Storm och Dunder i varsin katalog bredvid varandra. Använd [Storms mobilverktyg](https://github.com/Mik-pe/storm/blob/454f446d6536911264d67c8920de7c011f6e6210/README.md#kör-first-light-på-telefonen) och en [Dunder-version med Android-stöd](https://github.com/Mik-pe/dunder/commit/409dedf5eb3ad4467fe3ef9785527bbc45c4e374). Kör från Blomsterskogens rot med Android-enhetens serienummer från `adb devices`.
+
+```sh
+export DUNDER="$(cd ../dunder && ./tools/bootstrap.sh)"
+(cd ../storm && dunder run --locked tools/mobile.ddr -- android --project ../blomsterskogen)
+adb -s "$SERIAL" install -r build/mobile/blomsterskogen.apk
+adb -s "$SERIAL" shell am start -n se.storm.blomsterskogen/android.app.NativeActivity
+```
+
+## Spela på datorn
 
 Installera Dunder 1.0.0 och Git. På Linux behövs också SDL2 och en Vulkan-drivrutin. På macOS används systemets Metal och AppKit. Vid första bygget hämtar Dunder motorpaketen från den revision som är låst i repot.
 
