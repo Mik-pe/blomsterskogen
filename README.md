@@ -8,6 +8,8 @@ Hjälp den lilla räven Vallmo att plocka en bukett i körsbärsgläntan. På An
 
 Peka på en blomma så går Vallmo dit och plockar den. Peka på marken för att välja en ny väg eller på Vallmo för att klappa henne. Fyra blommor blir en bukett. Då dyker en stor blomknapp upp för den som vill plocka en till. Det går att stå kvar och leka i sin egen takt.
 
+Tryck på hjärtat nere till vänster för att mysa med Vallmo. Trycker du igen medan hon leker gör hon en gest till. Peka på ett moln så tar Vallmo sats och hoppar upp. Klappa henne där uppe för att studsa igen, välj nästa moln för att hoppa vidare eller peka på en blomma för att komma ner och plocka den.
+
 Hallonfågeln Pip flyger en liten runda när du pekar på henne. Klappa Sovigelkotten så tittar den upp ur sin lövbädd. Peka på den mintgröna Blomkannan så tippar den och vattnar. Du kan leka med dem igen, även när buketten är klar.
 
 Spelet kräver Android 8.0 eller senare på en ARM64-enhet med Vulkan. För att bygga APK:n, lägg Blomsterskogen, Storm och Dunder i varsin katalog bredvid varandra. Använd [Storms mobilverktyg](https://github.com/Mik-pe/storm/blob/6b957be89e17ae194de56c55701757a88d63f03a/README.md#kör-first-light-på-telefonen) och en [Dunder-version med Android-stöd](https://github.com/Mik-pe/dunder/commit/409dedf5eb3ad4467fe3ef9785527bbc45c4e374). Kör från Blomsterskogens rot med Android-enhetens serienummer från `adb devices`.

@@ -30,7 +30,10 @@ fn responding(game: &meadow.Game, kind: friends.Kind) -> bool {
     for toy in &initial {
         walking.tap(&mut game.walk, &game.session, game.session.scene.entities[2].position)
         assert(walking.marker(&game.walk).is_some())
-        screen := game.projection.unwrap().project(toy.center).unwrap()
+        screen := match &game.projection {
+            .Some(view) => view.project(toy.center).unwrap(),
+            .None => panic("missing rendered meadow"),
+        }
         frame.input.mouse.x = screen.x
         frame.input.mouse.y = screen.y
         frame.input.mouse.pressed = gfx.button_bit(.Left)
@@ -44,4 +47,29 @@ fn responding(game: &meadow.Game, kind: friends.Kind) -> bool {
         _ := game.output(&frame, 1.0)
         assert(game.session.tick == 0 && !responding(&game, toy.kind))
     }
+}
+
+@test fn repeated_heart_taps_finish_the_gesture_and_queue_one_more_during_a_walk() {
+    mut game := meadow.project().unwrap()
+    mut frame := gfx.Frame { width: 411, height: 914, scale: 2.625, time: 0.0, closed: false, resized: false, input: gfx.Input::empty() }
+    _ := game.output(&frame, 1.0)
+    walking.tap(&mut game.walk, &game.session, game.session.scene.entities[2].position)
+    frame.input.mouse.x = 61.0
+    frame.input.mouse.y = 853.0
+    frame.input.mouse.pressed = gfx.button_bit(.Left)
+    game.sample(&frame, 0.0, false)
+    first := game.session.emote_tick
+    assert(first == game.session.tick && walking.marker(&game.walk).is_some())
+    for _ in 0..20 {
+        game.fixed_update(&frame.input)
+        game.sample(&frame, 0.0, false)
+        assert(game.session.emote_tick == first)
+    }
+    for _ in 0..90 { game.fixed_update(&frame.input) }
+    second := game.session.emote_tick
+    assert(second > first && !game.repeat_emote)
+    for _ in 0..90 { game.fixed_update(&frame.input) }
+    assert(game.session.emote_tick == second)
+    game.restart()
+    assert(game.session.emote_tick < 0 && !game.repeat_emote)
 }

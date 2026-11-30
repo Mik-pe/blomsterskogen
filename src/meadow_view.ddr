@@ -5,14 +5,16 @@ import storm.math as core
 import storm.ui
 import std.math
 import .cozy_control
+import .fox_expression
 import .meadow_friends
 import .play_view
 
-pub enum Tap { Flower(i32), Ground(core.Vec3), Fox, Friend(meadow_friends.Kind), NewBouquet }
+pub enum Tap { Flower(i32), Ground(core.Vec3), Cloud(i32), Fox, Friend(meadow_friends.Kind), Mys, NewBouquet }
 
 pub struct Cue { target: Option<core.Vec3>, age: f32 }
 pub struct ScreenPoint { x: f32, y: f32 }
 struct FriendTarget { kind: meadow_friends.Kind, center: Option<ScreenPoint>, details: [Option < ScreenPoint >; 2] }
+struct CloudTarget { index: i32, center: ScreenPoint, radius_x: f32, radius_y: f32, depth: f32 }
 
 pub struct Projection {
     width: f32,
@@ -21,6 +23,7 @@ pub struct Projection {
     forward: core.Mat4,
     inverse: core.Mat4,
     friends: [Option < FriendTarget >; 3],
+    clouds: []CloudTarget,
 }
 
 impl Projection {
@@ -28,7 +31,7 @@ impl Projection {
         aspect := if width > 0.0 && height > 0.0 { width / height } else { f32(1.0) }
         Self {
             width: width, height: height, eye: camera.position, forward: camera.view_projection(aspect),
-            inverse: input.inverse_view_projection(camera, aspect), friends: [.None; 3]
+            inverse: input.inverse_view_projection(camera, aspect), friends: [.None; 3], clouds: []
         }
     }
 
@@ -47,10 +50,27 @@ impl Projection {
         move self
     }
 
+    pub fn with_clouds(move mut self, view: &play_view.View) -> Self {
+        self.clouds.clear()
+        for pad in &view.course.pads {
+            world := view.graph.world(pad.node)
+            if !world.visible { continue }
+            match projected_cloud(&self, pad.index, &world.matrix) {
+                .Some(target) => { self.clouds.push(target) },
+                .None => {},
+            }
+        }
+        move self
+    }
+
+    fn depth(&self, at: core.Vec3) -> f32 {
+        m := &self.forward.m
+        m[3] * at.x + m[7] * at.y + m[11] * at.z + m[15]
+    }
+
     pub fn project(&self, at: core.Vec3) -> Option<ScreenPoint> {
         clip := core.transform_point(&self.forward, at)
-        m := &self.forward.m
-        w := m[3] * at.x + m[7] * at.y + m[11] * at.z + m[15]
+        w := self.depth(at)
         if !w.is_finite() || w <= 0.0 || clip.z < 0.0 || clip.z > w { return .None }
         x := (clip.x / w + 1.0) * self.width * 0.5
         y := (clip.y / w + 1.0) * self.height * 0.5
@@ -76,6 +96,61 @@ impl Projection {
     }
 }
 
+fn projected_cloud(view: &Projection, index: i32, world: &core.Mat4) -> Option<CloudTarget> {
+    // Project the cloud's unit volume after its bob and squash.
+    mut left: f32 = 1.0e20
+    mut right: f32 = -1.0e20
+    mut top: f32 = 1.0e20
+    mut bottom: f32 = -1.0e20
+    for x in [-0.5, 0.5] {
+        for y in [-0.5, 0.5] {
+            for z in [-0.5, 0.5] {
+                corner := core.transform_point(world, core.vec3(f32(x), f32(y), f32(z)))
+                match view.project(corner) {
+                    .Some(p) => {
+                        if p.x < left { left = p.x }
+                        if p.x > right { right = p.x }
+                        if p.y < top { top = p.y }
+                        if p.y > bottom { bottom = p.y }
+                    },
+                    .None => {},
+                }
+            }
+        }
+    }
+    if left >= right || top >= bottom || left >= view.width || right <= 0.0 || top >= view.height || bottom <= 0.0 { return .None }
+    center := ScreenPoint { x: (left + right) * 0.5, y: (top + bottom) * 0.5 }
+    at := core.vec3(world.m[12], world.m[13], world.m[14])
+    .Some(CloudTarget { index: index, center: center, radius_x: (right - left) * 0.5, radius_y: (bottom - top) * 0.5, depth: view.depth(at) })
+}
+
+fn cloud_at(view: &Projection, x: f32, y: f32) -> Option<i32> {
+    mut painted := -1
+    mut forgiving := -1
+    mut nearest_depth: f32 = 1.0e20
+    mut nearest_center: f32 = 1.0e20
+    for cloud in &view.clouds {
+        dx := x - cloud.center.x
+        dy := y - cloud.center.y
+        rx := dx / cloud.radius_x
+        ry := dy / cloud.radius_y
+        if rx * rx + ry * ry <= 1.0 && cloud.depth < nearest_depth {
+            nearest_depth = cloud.depth
+            painted = cloud.index
+        }
+        tolerance_x := dx / f32(math.max(f64(cloud.radius_x + 9.0), 26.0))
+        tolerance_y := dy / f32(math.max(f64(cloud.radius_y + 9.0), 26.0))
+        delta := dx * dx + dy * dy
+        if tolerance_x * tolerance_x + tolerance_y * tolerance_y <= 1.0 && delta < nearest_center {
+            nearest_center = delta
+            forgiving = cloud.index
+        }
+    }
+    if painted >= 0 { return .Some(painted) }
+    if forgiving >= 0 { return .Some(forgiving) }
+    .None
+}
+
 fn follow_glade(player: f32, center: f32, room: f32) -> f32 {
     offset := player - center
     travel := offset.abs() - room
@@ -88,8 +163,10 @@ pub fn camera(area: &play_view.Framing, aspect: f32) -> input.Camera {
     // Keep enough ground on either side of Vallmo to see the first flower in portrait.
     width := if aspect >= 0.40 { aspect } else { f32(0.40) }
     distance := if width >= 0.94 { f32(7.65) } else { 7.20 / width }
-    // Hold the whole starting glade in view through the bouquet, then follow beyond it.
-    focus := core.vec3(follow_glade(area.center.x, 0.0, 1.85), area.center.y - 0.23,
+    // Hold the glade in view at ground level, then follow the low clouds more closely.
+    lift := f32(math.clamp(f64(area.climb) / 0.11, 0.0, 1.0))
+    room_x := 1.85 - 1.45 * lift * lift * (3.0 - 2.0 * lift)
+    focus := core.vec3(follow_glade(area.center.x, 0.0, room_x), area.center.y - 0.23,
         follow_glade(area.center.z, 1.35, 2.9) + 0.16)
     eye := core.add(focus, core.vec3(0.0, 0.65 * distance, 0.76 * distance))
     aim := args.look_at(eye, focus)
@@ -115,6 +192,7 @@ fn fox_center(session: &play.Session) -> Option<core.Vec3> {
 
 const REPLAY_SIZE: f32 = 72.0
 const REPLAY_INSET: f32 = 24.0
+const MYS_RADIUS: f32 = 37.0
 const BLOOM_TOUCH: f32 = 34.0
 const FOX_TOUCH: f32 = 28.0
 const FRIEND_TOUCH: f32 = 36.0
@@ -141,6 +219,15 @@ fn replay_center(view: &Projection) -> ScreenPoint {
     ScreenPoint { x: view.width * 0.5, y: view.height - REPLAY_INSET - REPLAY_SIZE * 0.5 }
 }
 
+fn mys_center(view: &Projection) -> ScreenPoint {
+    x := REPLAY_INSET + MYS_RADIUS
+    y := view.height - REPLAY_INSET - MYS_RADIUS
+    if view.width * 0.5 - x < MYS_RADIUS + REPLAY_SIZE * 0.5 + 8.0 {
+        return ScreenPoint { x: x, y: y - 82.0 }
+    }
+    ScreenPoint { x: x, y: y }
+}
+
 struct Contact { tap: Tap, offset_sq: f32 }
 
 fn register_contact(best: &mut Option<Contact>, tap: Tap, offset_sq: f32, reach: f32) {
@@ -158,6 +245,7 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
         .Some(badge) => { if badge_contains(&badge, x, y) { return .None } },
         .None => {},
     }
+    if distance_sq(&mys_center(view), x, y) <= MYS_RADIUS * MYS_RADIUS { return .Some(.Mys) }
     if session.won {
         replay := replay_center(view)
         if distance_sq(&replay, x, y) <= REPLAY_SIZE * REPLAY_SIZE * 0.25 {
@@ -209,6 +297,10 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
         .Some(contact) => { return .Some(contact.tap) },
         .None => {},
     }
+    match cloud_at(view, x, y) {
+        .Some(index) => { return .Some(.Cloud(index)) },
+        .None => {},
+    }
 
     dir := view.ray(x, y)
     match cozy_control.ray_plane_y(view.eye, dir, 0.0) {
@@ -226,6 +318,23 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
 
 fn dot(canvas: &mut ui.Canvas, x: f32, y: f32, r: f32, color: &ui.Color) {
     canvas.rounded_rect(x - r, y - r, r * 2.0, r * 2.0, r, color)
+}
+
+fn mys(canvas: &mut ui.Canvas, view: &Projection, session: &play.Session) {
+    p := mys_center(view)
+    age := play.render_cozy(session, true).emote_age
+    active := age >= 0.0 && age < fox_expression.EMOTE_SECONDS
+    if active {
+        t := age / fox_expression.EMOTE_SECONDS
+        dot(&mut canvas, p.x, p.y, MYS_RADIUS + 3.0 + 3.0 * t, &ui.rgba(1.0, 0.66, 0.80, 0.60 - 0.35 * t))
+    }
+    dot(&mut canvas, p.x, p.y + 4.0, MYS_RADIUS, &ui.rgba(0.26, 0.10, 0.20, 0.38))
+    background := if active { ui.rgb(0.67, 0.25, 0.46) } else { ui.rgb(0.46, 0.17, 0.34) }
+    dot(&mut canvas, p.x, p.y, MYS_RADIUS, &background)
+    ink := if active { ui.rgb(1.0, 0.91, 0.92) } else { ui.rgb(1.0, 0.68, 0.79) }
+    dot(&mut canvas, p.x - 8.0, p.y - 6.0, 10.0, &ink)
+    dot(&mut canvas, p.x + 8.0, p.y - 6.0, 10.0, &ink)
+    canvas.triangle(p.x - 16.5, p.y - 1.0, p.x + 16.5, p.y - 1.0, p.x, p.y + 17.0, &ink)
 }
 
 fn blossom(canvas: &mut ui.Canvas, x: f32, y: f32, scale: f32, petals: &ui.Color) {
@@ -353,4 +462,5 @@ pub fn draw_hud(canvas: &mut ui.Canvas, view: &Projection, session: &play.Sessio
         }
     }
     progress(&mut canvas, view, session)
+    mys(&mut canvas, view, session)
 }

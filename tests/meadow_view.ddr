@@ -1,6 +1,7 @@
 import play
 import storm.math as core
 import storm.ui
+import ..src.fox_expression
 import ..src.meadow_friends
 import ..src.meadow_play
 import ..src.meadow_view as meadow
@@ -245,5 +246,107 @@ fn starting_area() -> play_view.Framing {
         canvas.clear()
         meadow.draw_hud(&mut canvas, &view, &session, &cue)
         assert(canvas.vertices().len > before)
+    }
+}
+
+@test fn mys_stays_reachable_and_reacts_immediately_before_and_after_the_bouquet() {
+    mut session := play.start(&play.demo())
+    mut canvas := ui.Canvas::new()
+    cue := meadow.Cue { target: .None, age: 0.0 }
+    for (width, height) in [(320.0, 640.0), (800.0, 360.0)] {
+        camera := meadow.camera(&starting_area(), f32(width / height))
+        view := meadow.Projection::new(&camera, f32(width), f32(height))
+        for won in [false, true] {
+            session.won = won
+            y := f32(height) - 61.0
+            for (dx, dy) in [(0.0, 0.0), (-33.0, 0.0), (33.0, 0.0), (0.0, -33.0), (0.0, 33.0)] {
+                match meadow.tap(&view, &session, 61.0 + f32(dx), y + f32(dy)) {
+                    .Some(.Mys) => {},
+                    _ => { panic("missed the Mys heart") },
+                }
+            }
+            if won {
+                match meadow.tap(&view, &session, f32(width) * 0.5, f32(height) - 60.0) {
+                    .Some(.NewBouquet) => {},
+                    _ => { panic("Mys displaced the replay button") },
+                }
+            }
+            session.emote_tick = -1
+            canvas.clear()
+            meadow.draw_hud(&mut canvas, &view, &session, &cue)
+            idle := canvas.vertices().len
+            play.emote(&mut session)
+            canvas.clear()
+            meadow.draw_hud(&mut canvas, &view, &session, &cue)
+            assert(canvas.vertices().len > idle)
+            session.tick += i64(f32(play.TICK_RATE) * fox_expression.EMOTE_SECONDS) + 1
+            canvas.clear()
+            meadow.draw_hud(&mut canvas, &view, &session, &cue)
+            assert(canvas.vertices().len == idle)
+        }
+    }
+}
+
+@test fn the_next_cloud_projects_inside_the_screen_with_room_to_tap() {
+    setup := meadow_play.prepare().unwrap()
+    for (width, height) in [(320.0, 640.0), (320.0, 740.0), (800.0, 360.0)] {
+        mut session := play.start(&setup.level)
+        mut woodland := play_view.build(&session).unwrap()
+        friends := meadow_friends.build(&mut woodland.graph, &woodland.cast.ground).unwrap()
+        assert(woodland.course.pads.len == 3)
+        for n in 0..woodland.course.pads.len {
+            play_view.sync(&mut woodland, &session, true)
+            targets := meadow_friends.sync(&mut woodland.graph, &friends, 1.0)
+            area := play_view.framing(&woodland, &session, true)
+            camera := meadow.camera(&area, f32(width / height))
+            view := meadow.Projection::new(&camera, f32(width), f32(height)).with_friends(&targets).with_clouds(&woodland)
+            pad := &woodland.course.pads[n]
+            matrix := woodland.graph.world(pad.node).matrix
+            top := core.transform_point(&matrix, core.vec3(0.0, 0.38, 0.0))
+            at := view.project(top).unwrap()
+            if at.x < 26.0 || at.x > f32(width) - 26.0 || at.y < 24.0 || at.y > f32(height) - 26.0 {
+                panic(f"cloud {n} clipped at {at.x},{at.y} on {width}x{height}")
+            }
+            for (dx, dy) in [(0.0, 0.0), (-12.0, 0.0), (12.0, 0.0), (0.0, -12.0), (0.0, 12.0)] {
+                x := at.x + f32(dx)
+                y := at.y + f32(dy)
+                match meadow.tap(&view, &session, x, y) {
+                    .Some(.Cloud(index)) => { assert(index == pad.index) },
+                    _ => { panic(f"missed cloud {n} at {x},{y} on {width}x{height}") },
+                }
+            }
+            if n == 0 {
+                for i in 0..session.scene.entities.len {
+                    flower := &session.scene.entities[i]
+                    if flower.role != .Flower { continue }
+                    bloom := view.project(flower.position).unwrap()
+                    match meadow.tap(&view, &session, bloom.x, bloom.y) {
+                        .Some(.Flower(index)) => { assert(index == i) },
+                        _ => { panic(f"clouds intercepted flower {i} at {bloom.x},{bloom.y}") },
+                    }
+                }
+            } else {
+                previous := &woodland.course.pads[n - 1]
+                previous_matrix := woodland.graph.world(previous.node).matrix
+                previous_top := core.transform_point(&previous_matrix, core.vec3(0.0, 0.38, 0.0))
+                edge := view.project(previous_top).unwrap()
+                match meadow.tap(&view, &session, edge.x + 18.0, edge.y) {
+                    .Some(.Cloud(index)) => { assert(index == previous.index) },
+                    _ => { panic(f"missed exposed cloud at {edge.x + 18.0},{edge.y} on {width}x{height}") },
+                }
+                fox := session.body_entities[session.player]
+                fox_at := core.add(play.position(&session, fox), core.vec3(0.0, session.scene.entities[fox].size.y * 0.28, 0.0))
+                pet := view.project(fox_at).unwrap()
+                match meadow.tap(&view, &session, pet.x, pet.y) {
+                    .Some(.Fox) => {},
+                    _ => { panic(f"cloud intercepted a pet at {pet.x},{pet.y} on {width}x{height}") },
+                }
+            }
+            def := &session.scene.entities[pad.index]
+            fox := session.body_entities[session.player]
+            center_y := (def.size.y + session.scene.entities[fox].size.y) * 0.5
+            session.bodies[session.player].position = core.add(def.position, core.vec3(0.0, center_y, 0.0))
+            session.tick += 155
+        }
     }
 }

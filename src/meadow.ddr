@@ -6,6 +6,7 @@ import storm.math as core
 import storm.scene
 import storm.text
 import storm.ui
+import .fox_expression
 import .lighting
 import .meadow_friends
 import .meadow_play
@@ -17,6 +18,7 @@ pub struct Game {
     view: play_view.View,
     walk: meadow_play.Control,
     friends: meadow_friends.Friends,
+    repeat_emote: bool,
     projection: Option<meadow_view.Projection>,
     geometry: []gfx.GeometryHandle,
     environment: gfx.Sky,
@@ -27,7 +29,7 @@ pub fn project() -> Result<Game, string> {
     session := play.start(&setup.level)
     mut view := play_view.build(&session)?
     friends := meadow_friends.build(&mut view.graph, &view.cast.ground)?
-    .Ok(Game { session: move session, view: move view, walk: move setup.control, friends: move friends, projection: .None, geometry: [], environment: lighting.environment() })
+    .Ok(Game { session: move session, view: move view, walk: move setup.control, friends: move friends, repeat_emote: false, projection: .None, geometry: [], environment: lighting.environment() })
 }
 
 fn attach<B: gfx.Device>(game: &mut Game, device: &mut B, _argv: &[]string, _size: &gfx.FrameSize) -> Result<(), string> {
@@ -47,6 +49,10 @@ pub fn lifecycle<B: gfx.Device>() -> runtime.ProjectLifecycle<B, Game> {
     hooks
 }
 
+fn acting(session: &play.Session) -> bool {
+    session.emote_tick >= 0 && f32(f64(session.tick - session.emote_tick) * play.TICK_SECONDS) < fox_expression.EMOTE_SECONDS
+}
+
 impl runtime.Project for Game {
     fn graph(&self) -> &scene.Graph from self { &self.view.graph }
 
@@ -57,8 +63,13 @@ impl runtime.Project for Game {
                 if projection.width != f32(frame.width) || projection.height != f32(frame.height) { return }
                 match meadow_view.tap(projection, &self.session, frame.input.mouse.x, frame.input.mouse.y) {
                     .Some(.Flower(index)) => meadow_play.tap(&mut self.walk, &self.session, play.position(&self.session, index)),
+                    .Some(.Cloud(index)) => meadow_play.tap_cloud(&mut self.walk, &self.session, index),
+                    .Some(.Mys) => {
+                        if acting(&self.session) { self.repeat_emote = true }
+                        else { play.emote(&mut self.session) }
+                    },
                     .Some(.Ground(point)) => meadow_play.tap(&mut self.walk, &self.session, point),
-                    .Some(.Fox) => { meadow_play.cancel(&mut self.walk); play.pet(&mut self.session) },
+                    .Some(.Fox) => meadow_play.pet(&mut self.walk, &mut self.session),
                     .Some(.Friend(kind)) => {
                         meadow_play.cancel(&mut self.walk)
                         meadow_friends.activate(&mut self.friends, kind)
@@ -76,11 +87,16 @@ impl runtime.Project for Game {
     fn fixed_update(&mut self, input: &gfx.Input) {
         meadow_play.step(&mut self.walk, &mut self.session)
         meadow_friends.step(&mut self.friends)
+        if self.repeat_emote && !acting(&self.session) {
+            self.repeat_emote = false
+            play.emote(&mut self.session)
+        }
     }
 
     fn restart(&mut self) {
         meadow_play.cancel(&mut self.walk)
         meadow_friends.reset(&mut self.friends)
+        self.repeat_emote = false
         self.session = play.start(&self.session.scene)
     }
 
@@ -94,7 +110,7 @@ impl runtime.Project for Game {
         height := f32(frame.height)
         aspect := width / height
         camera := meadow_view.camera(&area, aspect)
-        self.projection = .Some(meadow_view.Projection::new(&camera, width, height).with_friends(&targets))
+        self.projection = .Some(meadow_view.Projection::new(&camera, width, height).with_friends(&targets).with_clouds(&self.view))
         mut sky := self.environment.clone()
         sun := lighting.apply_blossom_mood(&mut sky, .CherryDay, self.session.won)
         radius := play_view.shadow_radius(&area, 1.0, 1.0)
