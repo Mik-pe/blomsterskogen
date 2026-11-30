@@ -34,6 +34,14 @@ fn dense_spheres(scene: &play.Scene) -> bool {
 }
 
 pub fn build(session: &play.Session) -> Result<View, string> {
+    build_world(session, false)
+}
+
+pub fn build_with_cloud_colors(session: &play.Session) -> Result<View, string> {
+    build_world(session, true)
+}
+
+fn build_world(session: &play.Session, tint_cloud_tops: bool) -> Result<View, string> {
     mut graph := scene.Graph::new()
     mut nodes: []ecs.Entity = []
     mut goal := false
@@ -80,7 +88,7 @@ pub fn build(session: &play.Session) -> Result<View, string> {
             if sphere { 0.38 } else { 0.10 }, if sphere { 0.27 } else { 0.62 }, if is_goal { 0.22 } else { 0.0 }))
     }
     cast := if session.scene.theme == .Blossom { woodland.build(&mut graph, session, &nodes)? } else { woodland.empty() }
-    course := canopy.build(&mut graph, session, &nodes)?
+    course := canopy.build(&mut graph, session, &nodes, tint_cloud_tops)?
     cozy_fx := if session.scene.theme == .Blossom { particles.build_cozy(&mut graph) } else { particles.empty_cozy() }
     graph.propagate()
     .Ok(View {

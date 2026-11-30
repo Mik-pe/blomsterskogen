@@ -27,7 +27,7 @@ pub struct Game {
 pub fn project() -> Result<Game, string> {
     mut setup := meadow_play.prepare()?
     session := play.start(&setup.level)
-    mut view := play_view.build(&session)?
+    mut view := play_view.build_with_cloud_colors(&session)?
     friends := meadow_friends.build(&mut view.graph, &view.cast.ground)?
     .Ok(Game { session: move session, view: move view, walk: move setup.control, friends: move friends, repeat_emote: false, projection: .None, geometry: [], environment: lighting.environment() })
 }

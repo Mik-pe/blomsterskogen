@@ -39,7 +39,7 @@ fn mount(g: &mut scene.Graph, parent: ecs.Entity, art: &mut gltf.Asset, name: st
     .Ok
 }
 
-pub fn build(g: &mut scene.Graph, session: &play.Session, nodes: &[]ecs.Entity) -> Result<Course, string> {
+pub fn build(g: &mut scene.Graph, session: &play.Session, nodes: &[]ecs.Entity, tint_tops: bool) -> Result<Course, string> {
     // Soft pillowy cushion squash, plump rebound, and two damped marshmallow settle ripples.
     impact := anim.clip(REBOUND_SECONDS, [], [], [
         anim.key(0.0, 1.0, 1.0, 1.0, .EaseOut),
@@ -67,7 +67,12 @@ pub fn build(g: &mut scene.Graph, session: &play.Session, nodes: &[]ecs.Entity) 
                 tint: []model.Paint = [model.Paint { material: "Cloud / Strawberry", color: e.color, mix: 0.44 }]
                 mount(&mut g, pad, &mut boost, "boost_cloud", &[], &mut boost_meshes, &tint)?
             } else {
-                tint: []model.Paint = [model.Paint { material: "Cloud / Meringue", color: e.color, mix: 0.44 }]
+                tint: []model.Paint = if tint_tops {
+                    [model.Paint { material: "Cloud / Meringue", color: e.color, mix: 0.78 },
+                        model.Paint { material: "Cloud / Pearl", color: e.color, mix: 0.65 }]
+                } else {
+                    [model.Paint { material: "Cloud / Meringue", color: e.color, mix: 0.44 }]
+                }
                 mount(&mut g, pad, &mut cloud, "cloud", &[], &mut cloud_meshes, &tint)?
             }
             course.pads.push(Pad { index: i, node: pad })

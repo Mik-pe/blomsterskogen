@@ -45,6 +45,10 @@ fn land(control: &mut meadow_play.Control, session: &mut play.Session, index: i3
     for name in ["Daggmolnet", "Sidenmolnet", "Hallonmolnet", "Hallonmolnet"] {
         index := pad(&session, name)
         meadow_play.tap_cloud(&mut meadow.control, &session, index)
+        if name != "Daggmolnet" {
+            tick(&mut meadow.control, &mut session, 1)
+            assert(!grounded(&session))
+        }
         land(&mut meadow.control, &mut session, index)
         tick(&mut meadow.control, &mut session, 48)
         assert(support(&session) == index && session.flowers == 0)
