@@ -16,7 +16,11 @@ fn document(name: string) -> Result<gltf.Document, string> {
         "butterfly" => @embed_bytes("assets/blomsterskogen/butterfly.glb"),
         _ => { return .Err("unknown art asset: " + name) },
     }
-    doc := gltf.load_bytes(&data)
+    decode(&data)
+}
+
+fn decode(data: &[]u8) -> Result<gltf.Document, string> {
+    doc := gltf.load_bytes(data)
     if !doc.ok { return .Err(doc.error) }
     .Ok(move doc)
 }
@@ -30,10 +34,19 @@ pub struct Rigged { art: gltf.Asset, rig: model.Rig }
 
 pub fn load_rigged(name: string) -> Result<Rigged, string> {
     doc := document(name)?
+    rigged(&doc)
+}
+
+pub fn load_rigged_data(data: &[]u8) -> Result<Rigged, string> {
+    doc := decode(data)?
+    rigged(&doc)
+}
+
+fn rigged(doc: &gltf.Document) -> Result<Rigged, string> {
     j := json.Doc::parse_text(doc.json_text.clone())
     selected := nodes.active_scene(&j)?
     extras := j.field(selected, "extras")
     mut rig := model.read_rig(&j, j.field(extras, "storm_rig"))?
-    rig.skins = gltf.skin_bindings(&doc, &j)?
-    .Ok(Rigged { art: gltf.asset_from_json(&doc, &j)?, rig: move rig })
+    rig.skins = gltf.skin_bindings(doc, &j)?
+    .Ok(Rigged { art: gltf.asset_from_json(doc, &j)?, rig: move rig })
 }
