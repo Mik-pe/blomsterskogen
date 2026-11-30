@@ -1,6 +1,7 @@
 import storm.math as core
 import play
 import ..src.art_asset
+import ..src.meadow_friends
 import ..src.meadow_play
 import ..src.meadow_view
 import ..src.play_view
@@ -93,10 +94,10 @@ fn position(s: &play.Session) -> core.Vec3 { s.bodies[s.player].position }
 }
 
 fn pick_projected(control: &mut meadow_play.Control, s: &mut play.Session, view: &play_view.View,
-    size: [f32; 2], index: i32) {
+    size: [f32; 2], index: i32, friends: &[meadow_friends.Target; 3]) {
     area := play_view.framing(view, s, true)
     camera := meadow_view.camera(&area, size[0] / size[1])
-    projection := meadow_view.Projection::new(&camera, size[0], size[1])
+    projection := meadow_view.Projection::new(&camera, size[0], size[1]).with_friends(friends)
     point := s.scene.entities[index].position
     spot := projection.project(point).unwrap()
     // The nearest flower's guide is 18 points above the centre. All four
@@ -119,7 +120,9 @@ fn pick_projected(control: &mut meadow_play.Control, s: &mut play.Session, view:
 @test fn all_flower_orders_are_selectable_and_pick_one_at_a_time_in_either_orientation() {
     mut meadow := meadow_play.prepare().unwrap()
     first := play.start(&meadow.level)
-    view := play_view.build(&first).unwrap()
+    mut view := play_view.build(&first).unwrap()
+    toys := meadow_friends.build(&mut view.graph, &view.cast.ground).unwrap()
+    friends := meadow_friends.sync(&mut view.graph, &toys, 1.0)
     mut flowers: []i32 = []
     for i in 0..first.scene.entities.len {
         if first.scene.entities[i].role == .Flower { flowers.push(i) }
@@ -135,7 +138,7 @@ fn pick_projected(control: &mut meadow_play.Control, s: &mut play.Session, view:
                     mut s := play.start(&meadow.level)
                     meadow_play.cancel(&mut meadow.control)
                     for slot in [a, b, c, 6 - a - b - c] {
-                        pick_projected(&mut meadow.control, &mut s, &view, size, flowers[slot])
+                        pick_projected(&mut meadow.control, &mut s, &view, size, flowers[slot], &friends)
                     }
                     assert(s.won && s.flowers == 4)
                 }

@@ -5,12 +5,14 @@ import storm.math as core
 import storm.ui
 import std.math
 import .cozy_control
+import .meadow_friends
 import .play_view
 
-pub enum Tap { Flower(i32), Ground(core.Vec3), Fox, NewBouquet }
+pub enum Tap { Flower(i32), Ground(core.Vec3), Fox, Friend(meadow_friends.Kind), NewBouquet }
 
 pub struct Cue { target: Option<core.Vec3>, age: f32 }
 pub struct ScreenPoint { x: f32, y: f32 }
+struct FriendTarget { kind: meadow_friends.Kind, center: Option<ScreenPoint>, details: [Option < ScreenPoint >; 2] }
 
 pub struct Projection {
     width: f32,
@@ -18,6 +20,7 @@ pub struct Projection {
     eye: core.Vec3,
     forward: core.Mat4,
     inverse: core.Mat4,
+    friends: [Option < FriendTarget >; 3],
 }
 
 impl Projection {
@@ -25,8 +28,23 @@ impl Projection {
         aspect := if width > 0.0 && height > 0.0 { width / height } else { f32(1.0) }
         Self {
             width: width, height: height, eye: camera.position, forward: camera.view_projection(aspect),
-            inverse: input.inverse_view_projection(camera, aspect)
+            inverse: input.inverse_view_projection(camera, aspect), friends: [.None; 3]
         }
+    }
+
+    pub fn with_friends(move mut self, targets: &[meadow_friends.Target; 3]) -> Self {
+        for i in 0..targets.len {
+            center := self.visible(targets[i].center)
+            mut details: [Option < ScreenPoint >; 2] = [.None; 2]
+            for j in 0..details.len {
+                details[j] = match targets[i].details[j] {
+                    .Some(at) => self.visible(at),
+                    .None => .None,
+                }
+            }
+            self.friends[i] = .Some(FriendTarget { kind: targets[i].kind, center: center, details: details })
+        }
+        move self
     }
 
     pub fn project(&self, at: core.Vec3) -> Option<ScreenPoint> {
@@ -42,6 +60,14 @@ impl Projection {
 
     fn contains(&self, x: f32, y: f32) -> bool {
         x >= 0.0 && y >= 0.0 && x < self.width && y < self.height
+    }
+
+    fn visible(&self, at: core.Vec3) -> Option<ScreenPoint> {
+        match self.project(at) {
+            .Some(p) => { if self.contains(p.x, p.y) { return .Some(p) } },
+            .None => {},
+        }
+        .None
     }
 
     fn ray(&self, x: f32, y: f32) -> core.Vec3 {
@@ -90,6 +116,10 @@ fn fox_center(session: &play.Session) -> Option<core.Vec3> {
 const REPLAY_SIZE: f32 = 72.0
 const REPLAY_INSET: f32 = 24.0
 const BLOOM_TOUCH: f32 = 34.0
+const FOX_TOUCH: f32 = 28.0
+const FRIEND_TOUCH: f32 = 36.0
+const HEDGEHOG_TOUCH: f32 = 48.0
+const PART_TOUCH: f32 = 12.0
 const PROGRESS_Y: f32 = 32.0
 const PROGRESS_RADIUS: f32 = 16.0
 
@@ -111,6 +141,17 @@ fn replay_center(view: &Projection) -> ScreenPoint {
     ScreenPoint { x: view.width * 0.5, y: view.height - REPLAY_INSET - REPLAY_SIZE * 0.5 }
 }
 
+struct Contact { tap: Tap, offset_sq: f32 }
+
+fn register_contact(best: &mut Option<Contact>, tap: Tap, offset_sq: f32, reach: f32) {
+    if offset_sq > reach * reach { return }
+    match &best {
+        .Some(old) => { if old.offset_sq <= offset_sq { return } },
+        .None => {},
+    }
+    best = .Some(Contact { tap: tap, offset_sq: offset_sq })
+}
+
 pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<Tap> {
     if !view.contains(x, y) { return .None }
     match progress_badge(view, session.total_flowers) {
@@ -124,30 +165,48 @@ pub fn tap(view: &Projection, session: &play.Session, x: f32, y: f32) -> Option<
         }
     }
 
-    mut nearest := -1
-    mut limit := BLOOM_TOUCH * BLOOM_TOUCH
+    mut selected: Option<Contact> = .None
     for i in 0..session.scene.entities.len {
         flower := &session.scene.entities[i]
         if flower.role != .Flower || session.collected[i] { continue }
-        match view.project(flower.position) {
+        match view.visible(flower.position) {
             .Some(center) => {
-                if !view.contains(center.x, center.y) { continue }
-                distance := distance_sq(&center, x, y)
-                if distance <= limit { nearest = i; limit = distance }
+                register_contact(&mut selected, .Flower(i), distance_sq(&center, x, y), BLOOM_TOUCH)
             },
             .None => {},
         }
     }
-    if nearest >= 0 { return .Some(.Flower(nearest)) }
     match fox_center(session) {
         .Some(at) => {
-            match view.project(at) {
+            match view.visible(at) {
                 .Some(center) => {
-                    if view.contains(center.x, center.y) && distance_sq(&center, x, y) < 28.0 * 28.0 { return .Some(.Fox) }
+                    register_contact(&mut selected, .Fox, distance_sq(&center, x, y), FOX_TOUCH)
                 },
                 .None => {},
             }
         },
+        .None => {},
+    }
+    for target in &view.friends {
+        match target {
+            .Some(friend) => {
+                radius := if friend.kind == .Hedgehog { HEDGEHOG_TOUCH } else { FRIEND_TOUCH }
+                match &friend.center {
+                    .Some(center) => { register_contact(&mut selected, .Friend(friend.kind), distance_sq(&center, x, y), radius) },
+                    .None => {},
+                }
+                for detail in &friend.details {
+                    match detail {
+                        .Some(at) => { register_contact(&mut selected, .Friend(friend.kind), distance_sq(&at, x, y), PART_TOUCH) },
+                        .None => {},
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+    match selected {
+        .Some(contact) => { return .Some(contact.tap) },
         .None => {},
     }
 

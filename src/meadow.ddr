@@ -7,6 +7,7 @@ import storm.scene
 import storm.text
 import storm.ui
 import .lighting
+import .meadow_friends
 import .meadow_play
 import .meadow_view
 import .play_view
@@ -15,6 +16,7 @@ pub struct Game {
     session: play.Session,
     view: play_view.View,
     walk: meadow_play.Control,
+    friends: meadow_friends.Friends,
     projection: Option<meadow_view.Projection>,
     geometry: []gfx.GeometryHandle,
     environment: gfx.Sky,
@@ -23,8 +25,9 @@ pub struct Game {
 pub fn project() -> Result<Game, string> {
     mut setup := meadow_play.prepare()?
     session := play.start(&setup.level)
-    view := play_view.build(&session)?
-    .Ok(Game { session: move session, view: move view, walk: move setup.control, projection: .None, geometry: [], environment: lighting.environment() })
+    mut view := play_view.build(&session)?
+    friends := meadow_friends.build(&mut view.graph, &view.cast.ground)?
+    .Ok(Game { session: move session, view: move view, walk: move setup.control, friends: move friends, projection: .None, geometry: [], environment: lighting.environment() })
 }
 
 fn attach<B: gfx.Device>(game: &mut Game, device: &mut B, _argv: &[]string, _size: &gfx.FrameSize) -> Result<(), string> {
@@ -56,6 +59,10 @@ impl runtime.Project for Game {
                     .Some(.Flower(index)) => meadow_play.tap(&mut self.walk, &self.session, play.position(&self.session, index)),
                     .Some(.Ground(point)) => meadow_play.tap(&mut self.walk, &self.session, point),
                     .Some(.Fox) => { meadow_play.cancel(&mut self.walk); play.pet(&mut self.session) },
+                    .Some(.Friend(kind)) => {
+                        meadow_play.cancel(&mut self.walk)
+                        meadow_friends.activate(&mut self.friends, kind)
+                    },
                     .Some(.NewBouquet) => { self.restart() },
                     .None => {},
                 }
@@ -68,23 +75,26 @@ impl runtime.Project for Game {
 
     fn fixed_update(&mut self, input: &gfx.Input) {
         meadow_play.step(&mut self.walk, &mut self.session)
+        meadow_friends.step(&mut self.friends)
     }
 
     fn restart(&mut self) {
         meadow_play.cancel(&mut self.walk)
+        meadow_friends.reset(&mut self.friends)
         self.session = play.start(&self.session.scene)
     }
 
     fn output(&mut self, frame: &gfx.Frame, alpha: f32) -> runtime.Output {
         play.set_render_alpha(&mut self.session, alpha)
         exact := alpha >= 1.0
+        targets := meadow_friends.sync(&mut self.view.graph, &self.friends, alpha)
         play_view.sync(&mut self.view, &self.session, exact)
         area := play_view.framing(&self.view, &self.session, exact)
         width := f32(frame.width)
         height := f32(frame.height)
         aspect := width / height
         camera := meadow_view.camera(&area, aspect)
-        self.projection = .Some(meadow_view.Projection::new(&camera, width, height))
+        self.projection = .Some(meadow_view.Projection::new(&camera, width, height).with_friends(&targets))
         mut sky := self.environment.clone()
         sun := lighting.apply_blossom_mood(&mut sky, .CherryDay, self.session.won)
         radius := play_view.shadow_radius(&area, 1.0, 1.0)

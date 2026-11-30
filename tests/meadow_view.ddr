@@ -1,6 +1,7 @@
 import play
 import storm.math as core
 import storm.ui
+import ..src.meadow_friends
 import ..src.meadow_play
 import ..src.meadow_view as meadow
 import ..src.play_view
@@ -66,6 +67,132 @@ fn starting_area() -> play_view.Framing {
             }
         }
         assert(seen == session.total_flowers)
+    }
+}
+
+@test fn the_three_toys_have_room_for_forgiving_taps_without_covering_vallmo_or_ground() {
+    setup := meadow_play.prepare().unwrap()
+    mut session := play.start(&setup.level)
+    mut woodland := play_view.build(&session).unwrap()
+    friends := meadow_friends.build(&mut woodland.graph, &woodland.cast.ground).unwrap()
+    targets := meadow_friends.sync(&mut woodland.graph, &friends, 1.0)
+    for (width, height) in [(320.0, 740.0), (800.0, 360.0)] {
+        camera := meadow.camera(&starting_area(), f32(width / height))
+        view := meadow.Projection::new(&camera, f32(width), f32(height)).with_friends(&targets)
+        for target in &targets {
+            p := view.project(target.center).unwrap()
+            assert(p.x > 36.0 && p.x < f32(width) - 36.0 && p.y > 60.0 && p.y < f32(height) - 36.0)
+            for (dx, dy) in [(0.0, 0.0), (-28.0, 0.0), (28.0, 0.0), (0.0, -28.0), (0.0, 28.0)] {
+                match meadow.tap(&view, &session, p.x + f32(dx), p.y + f32(dy)) {
+                    .Some(.Friend(kind)) => { assert(kind == target.kind) },
+                    _ => { assert(false) },
+                }
+            }
+            if target.kind == .Hedgehog {
+                match meadow.tap(&view, &session, p.x + 7.0, p.y + 43.0) {
+                    .Some(.Friend(.Hedgehog)) => {},
+                    _ => { assert(false) },
+                }
+            }
+        }
+        fox_index := session.body_entities[session.player]
+        fox := core.add(play.position(&session, fox_index), core.vec3(0.0, session.scene.entities[fox_index].size.y * 0.28, 0.0))
+        p := view.project(fox).unwrap()
+        match meadow.tap(&view, &session, p.x, p.y) {
+            .Some(.Fox) => {},
+            _ => { assert(false) },
+        }
+        expected := core.vec3(-0.1, 0.0, 3.3)
+        floor := view.project(expected).unwrap()
+        match meadow.tap(&view, &session, floor.x, floor.y) {
+            .Some(.Ground(at)) => { assert(core.length(core.sub(at, expected)) < 0.0001) },
+            _ => { assert(false) },
+        }
+        assert(meadow.tap(&view, &session, f32(width) * 0.5, 32.0).is_none())
+        session.won = true
+        match meadow.tap(&view, &session, f32(width) * 0.5, f32(height) - 60.0) {
+            .Some(.NewBouquet) => {},
+            _ => { assert(false) },
+        }
+        session.won = false
+    }
+}
+
+@test fn overlapping_toy_and_bloom_hit_regions_keep_each_visible_center_selectable() {
+    session := play.start(&play.demo())
+    flower := session.scene.entities[2].position
+    toy := core.add(flower, core.vec3(0.28, 0.0, 0.0))
+    targets: [meadow_friends.Target; 3] = [
+        meadow_friends.Target { kind: .Bird, center: toy, details: [.None, .None] },
+        meadow_friends.Target { kind: .Hedgehog, center: core.vec3(-100.0, 0.0, 0.0), details: [.None, .None] },
+        meadow_friends.Target { kind: .WateringCan, center: core.vec3(100.0, 0.0, 0.0), details: [.None, .None] },
+    ]
+    camera := meadow.camera(&starting_area(), 320.0 / 740.0)
+    view := meadow.Projection::new(&camera, 320.0, 740.0).with_friends(&targets)
+    a := view.project(flower).unwrap()
+    b := view.project(toy).unwrap()
+    assert((a.x - b.x).abs() > 8.0 && (a.x - b.x).abs() < 28.0)
+    match meadow.tap(&view, &session, a.x, a.y) {
+        .Some(.Flower(index)) => { assert(index == 2) },
+        _ => { assert(false) },
+    }
+    match meadow.tap(&view, &session, b.x, b.y) {
+        .Some(.Friend(.Bird)) => {},
+        _ => { assert(false) },
+    }
+}
+
+@test fn toy_nozzle_handle_and_nose_follow_the_rendered_pose_in_both_orientations() {
+    setup := meadow_play.prepare().unwrap()
+    session := play.start(&setup.level)
+    mut woodland := play_view.build(&session).unwrap()
+    mut friends := meadow_friends.build(&mut woodland.graph, &woodland.cast.ground).unwrap()
+    area := play_view.framing(&woodland, &session, true)
+    for tick in [0, 45] {
+        if tick > 0 {
+            meadow_friends.activate(&mut friends, .Hedgehog)
+            meadow_friends.activate(&mut friends, .WateringCan)
+            for _ in 0..tick { meadow_friends.step(&mut friends) }
+        }
+        targets := meadow_friends.sync(&mut woodland.graph, &friends, 1.0)
+        for (width, height) in [(411.0, 914.0), (914.0, 411.0)] {
+            camera := meadow.camera(&area, f32(width / height))
+            view := meadow.Projection::new(&camera, f32(width), f32(height)).with_friends(&targets)
+            for target in &targets {
+                if target.kind == .Bird { continue }
+                assert(target.details[0].is_some())
+                if target.kind == .WateringCan { assert(target.details[1].is_some()) }
+                for detail in &target.details {
+                    match detail {
+                        .Some(world) => {
+                            p := view.project(world).unwrap()
+                            for (dx, dy) in [(0.0, 0.0), (-5.0, 3.0), (5.0, -3.0)] {
+                                match meadow.tap(&view, &session, p.x + f32(dx), p.y + f32(dy)) {
+                                    .Some(.Friend(kind)) => { assert(kind == target.kind) },
+                                    _ => { panic(f"missed projected toy part at {p.x},{p.y}") },
+                                }
+                            }
+                        },
+                        .None => {},
+                    }
+                }
+            }
+            for i in 0..session.scene.entities.len {
+                def := &session.scene.entities[i]
+                if def.role != .Flower { continue }
+                p := view.project(def.position).unwrap()
+                match meadow.tap(&view, &session, p.x, p.y) {
+                    .Some(.Flower(index)) => { assert(index == i) },
+                    _ => { panic(f"toy intercepted flower {i} at {p.x},{p.y}") },
+                }
+            }
+            if tick == 0 && width < height {
+                match meadow.tap(&view, &session, 307.4, 507.8) {
+                    .Some(.Friend(.WateringCan)) => {},
+                    _ => { panic("the portrait tap on the watering can rose missed") },
+                }
+            }
+        }
     }
 }
 

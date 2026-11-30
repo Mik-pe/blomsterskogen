@@ -1,0 +1,47 @@
+import gfx
+import storm.app
+import ..src.meadow
+import ..src.meadow_friends as friends
+import ..src.meadow_play as walking
+
+fn responding(game: &meadow.Game, kind: friends.Kind) -> bool {
+    graph := &game.view.graph
+    match kind {
+        .Bird => {
+            wing := graph.find("WingLeft_Felt").unwrap()
+            mount := graph.parent_of(wing).unwrap()
+            pivot := graph.parent_of(mount).unwrap()
+            assert(pivot.index == game.friends.pip.left.index)
+            graph.local(pivot).rotation_z.abs() > 0.10 && graph.local(game.friends.pip.root).position.y > game.friends.pip.base.y + 0.2
+        },
+        .Hedgehog => graph.world(graph.find("OpenEyes_1").unwrap()).visible && !graph.world(graph.find("ClosedEyes").unwrap()).visible,
+        .WateringCan => {
+            for drop in &game.friends.can.drops { if graph.local(drop).visible { return true } }
+            false
+        },
+    }
+}
+
+@test fn a_tap_on_a_friend_interrupts_walking_and_a_new_bouquet_restores_the_playthings() {
+    mut game := meadow.project().unwrap()
+    mut frame := gfx.Frame { width: 411, height: 914, scale: 2.625, time: 0.0, closed: false, resized: false, input: gfx.Input::empty() }
+    _ := game.output(&frame, 1.0)
+    initial := friends.sync(&mut game.view.graph, &game.friends, 1.0)
+    for toy in &initial {
+        walking.tap(&mut game.walk, &game.session, game.session.scene.entities[2].position)
+        assert(walking.marker(&game.walk).is_some())
+        screen := game.projection.unwrap().project(toy.center).unwrap()
+        frame.input.mouse.x = screen.x
+        frame.input.mouse.y = screen.y
+        frame.input.mouse.pressed = gfx.button_bit(.Left)
+        game.sample(&frame, 0.0, false)
+        assert(walking.marker(&game.walk).is_none())
+        for _ in 0..30 { game.fixed_update(&frame.input) }
+        _ := game.output(&frame, 1.0)
+        assert(game.session.flowers == 0)
+        for other in &initial { assert(responding(&game, other.kind) == (other.kind == toy.kind)) }
+        game.restart()
+        _ := game.output(&frame, 1.0)
+        assert(game.session.tick == 0 && !responding(&game, toy.kind))
+    }
+}

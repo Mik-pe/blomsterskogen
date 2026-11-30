@@ -72,6 +72,10 @@ fn entity(name: string, shape: Shape, role: Role, p: core.Vec3, size: core.Vec3,
     }
 }
 
+pub fn collider(name: string, position: core.Vec3, size: core.Vec3) -> Entity {
+    entity(name, .Box, .Collider, position, size, 0.0, core.vec3(0.0, 0.0, 0.0))
+}
+
 fn cloud(name: string, role: Role, top: core.Vec3, width: f32, depth: f32, color: core.Vec3) -> Entity {
     entity(name, .Box, role, core.sub(top, core.vec3(0.0, 0.14, 0.0)), core.vec3(width, 0.28, depth), 0.0, color)
 }
@@ -123,8 +127,7 @@ pub fn demo() -> Scene {
     for i in 0..trunks.len {
         grand := i == 4 || i == 7 || i == 10 || i == 11 || i == 14
         size := if grand { core.vec3(0.76, 2.80, 0.76) } else { core.vec3(0.64, 2.60, 0.64) }
-        scene.entities.push(entity("Stam " + (i + 1).str(), .Box, .Collider, trunks[i], size,
-            0.0, core.vec3(0.0, 0.0, 0.0)))
+        scene.entities.push(collider("Stam " + (i + 1).str(), trunks[i], size))
     }
 
     // Landmark colliders: bridge railings (deck stays open), picnic basket, toadstools, stump, signpost, boulder.
@@ -145,8 +148,7 @@ pub fn demo() -> Scene {
         core.vec3(0.36, 1.90, 0.36), core.vec3(1.10, 1.00, 0.95),
     ]
     for i in 0..landmark_names.len {
-        scene.entities.push(entity(landmark_names[i], .Box, .Collider, landmark_pos[i], landmark_sizes[i],
-            0.0, core.vec3(0.0, 0.0, 0.0)))
+        scene.entities.push(collider(landmark_names[i], landmark_pos[i], landmark_sizes[i]))
     }
 
     // Western gentle stepping-cloud staircase climbing cleanly to Kronbalkongen without boosts.

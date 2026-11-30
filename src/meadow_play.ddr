@@ -2,6 +2,7 @@ import storm.math as core
 import play
 import std.array
 import std.math as _
+import .meadow_friends
 import .art_asset
 import .walk_surface
 import .woodland_ground
@@ -161,6 +162,15 @@ fn build(level: &play.Scene, bounds: play.Bounds, spawn: core.Vec3) -> Result<Me
 
 pub fn prepare() -> Result<Setup, string> {
     mut level := play.demo()
+    for kind in [meadow_friends.Kind.Bird, .Hedgehog, .WateringCan] {
+        (name, size) := match kind {
+            .Bird => ("Pip", core.vec3(0.50, 0.65, 0.48)),
+            .Hedgehog => ("Sovigelkotten", core.vec3(0.76, 0.50, 0.85)),
+            .WateringCan => ("Blomkannan", core.vec3(0.60, 0.65, 0.60)),
+        }
+        center := core.add(meadow_friends.home(kind), core.vec3(0.0, size.y * 0.5, 0.0))
+        level.entities.push(play.collider(name, center, size))
+    }
     mut spawn := core.vec3(0.0, 0.0, 0.0)
     for item in &level.entities {
         if item.role == .Player { spawn = item.position; break }
