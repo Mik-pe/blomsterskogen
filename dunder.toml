@@ -7,9 +7,9 @@ test_root = "tests/suite.ddr"
 bundle_id = "se.storm.blomsterskogen"
 
 [dependencies]
-storm = { git = "https://github.com/Mik-pe/storm.git", rev = "93516e1fde695c2f6a8c07f4113fc9033b7cf0ee", subdir = "packages/storm", capabilities = ["filesystem", "stdio", "unsafe"] }
+storm = { git = "https://github.com/Mik-pe/storm.git", rev = "0f2a3c72511a89be1466ade1944234f7b5578089", subdir = "packages/storm", capabilities = ["filesystem", "stdio", "unsafe"] }
 mcp = { path = "packages/blomsterskogen-mcp", capabilities = ["stdio", "filesystem", "unsafe"] }
 play = { path = "packages/blomsterskogen-play", capabilities = ["filesystem"] }
-gfx = { git = "https://github.com/Mik-pe/storm.git", rev = "93516e1fde695c2f6a8c07f4113fc9033b7cf0ee", subdir = "packages/storm-gfx" }
-vulkan = { git = "https://github.com/Mik-pe/storm.git", rev = "93516e1fde695c2f6a8c07f4113fc9033b7cf0ee", subdir = "packages/storm-vulkan", capabilities = ["unsafe", "filesystem", "stdio"], native_libs = ["c", "android", "vulkan", "log"] }
-metal = { git = "https://github.com/Mik-pe/storm.git", rev = "93516e1fde695c2f6a8c07f4113fc9033b7cf0ee", subdir = "packages/storm-metal", capabilities = ["unsafe", "stdio", "filesystem"], native_libs = ["c"] }
+gfx = { git = "https://github.com/Mik-pe/storm.git", rev = "0f2a3c72511a89be1466ade1944234f7b5578089", subdir = "packages/storm-gfx" }
+vulkan = { git = "https://github.com/Mik-pe/storm.git", rev = "0f2a3c72511a89be1466ade1944234f7b5578089", subdir = "packages/storm-vulkan", capabilities = ["unsafe", "filesystem", "stdio"], native_libs = ["c", "android", "vulkan", "log"] }
+metal = { git = "https://github.com/Mik-pe/storm.git", rev = "0f2a3c72511a89be1466ade1944234f7b5578089", subdir = "packages/storm-metal", capabilities = ["unsafe", "stdio", "filesystem"], native_libs = ["c"] }

@@ -4,4 +4,4 @@ root = "src/play.ddr"
 test_root = "tests/suite.ddr"
 
 [dependencies]
-storm = { git = "https://github.com/Mik-pe/storm.git", rev = "93516e1fde695c2f6a8c07f4113fc9033b7cf0ee", subdir = "packages/storm" }
+storm = { git = "https://github.com/Mik-pe/storm.git", rev = "0f2a3c72511a89be1466ade1944234f7b5578089", subdir = "packages/storm" }
