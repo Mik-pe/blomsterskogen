@@ -3,17 +3,11 @@ version = 1
 [[git]]
 url = "https://github.com/Mik-pe/storm.git"
 kind = "rev"
-reference = "861fb0d09a769e922311f32ad851a09738b97c8e"
-commit = "861fb0d09a769e922311f32ad851a09738b97c8e"
+reference = "0ebc75582438628ad4c689d69bcabf5e59c73aae"
+commit = "0ebc75582438628ad4c689d69bcabf5e59c73aae"
 
 [[git]]
 url = "https://github.com/ugla-ai/dunder-skrift.git"
 kind = "rev"
-reference = "5127e4f86a160b8498ba4349191b32f4dd5f4e99"
-commit = "5127e4f86a160b8498ba4349191b32f4dd5f4e99"
-
-[[git]]
-url = "https://github.com/Mik-pe/dunder.git"
-kind = "tag"
-reference = "v2.7.4"
-commit = "54f6e4ca48d41d72b0faeec015ffe4d7f9bd6296"
+reference = "36798acdd423d81c9015b8d852945a71969d1e27"
+commit = "36798acdd423d81c9015b8d852945a71969d1e27"
